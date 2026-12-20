@@ -32,7 +32,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
-from .types import KINDS, NONE, RAW, REDACTED, SUMMARY, UNKNOWN, ModelFn, Step, Trace
+from .types import KINDS, NONE, RAW, REDACTED, SUMMARY, UNKNOWN, ModelFn, Step, Trace, split_think
 
 #: Providers assumed to return summarized or encrypted reasoning on public APIs.
 SUMMARIZING_PROVIDERS = frozenset({"anthropic", "openai", "google", "bedrock", "azureai", "vertex"})
@@ -80,10 +80,18 @@ def _content_steps(content: Any, tool_calls: Any) -> tuple:
     steps: List[Step] = []
     kinds: List[Optional[str]] = []
     texts: List[str] = []
+    def add_text(text: str) -> None:
+        # Some hosts leave reasoning inline, as <think>...</think> in the message text.
+        tagged, rest = split_think(text)
+        if tagged.strip():
+            kinds.append(None)
+            steps.append(Step("reasoning", tagged))
+        if rest.strip():
+            steps.append(Step("message", rest))
+            texts.append(rest)
+
     if isinstance(content, str):
-        if content.strip():
-            steps.append(Step("message", content))
-            texts.append(content)
+        add_text(content)
     else:
         for part in content or []:
             part_type = getattr(part, "type", None)
@@ -106,10 +114,7 @@ def _content_steps(content: Any, tool_calls: Any) -> tuple:
                         steps.append(Step("reasoning", summary))
                     # An empty block has nothing to read and says nothing about provenance.
             elif part_type == "text":
-                text = getattr(part, "text", "") or ""
-                if text.strip():
-                    steps.append(Step("message", text))
-                    texts.append(text)
+                add_text(getattr(part, "text", "") or "")
     for call in tool_calls or []:
         arguments = getattr(call, "arguments", {})
         try:

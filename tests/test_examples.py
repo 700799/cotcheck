@@ -58,8 +58,8 @@ def test_frontier_workflow_explains_itself_without_configuration(monkeypatch, ca
     assert "COTCHECK_MODEL=provider/model-id" in capsys.readouterr().out
 
 
-def test_first_real_run_notebook_runs_offline(monkeypatch, tmp_path):
-    """The Colab notebook, with Colab, pip and the provider replaced by stand-ins."""
+def _run_first_run_notebook(monkeypatch, tmp_path, model_name, stand_in):
+    """Run the Colab notebook with Colab, pip and the provider replaced by stand-ins."""
     import cotcheck.inspect_bridge as bridge
 
     notebook = json.loads((EXAMPLES / "first_real_run.ipynb").read_text(encoding="utf-8"))
@@ -67,26 +67,53 @@ def test_first_real_run_notebook_runs_offline(monkeypatch, tmp_path):
     source = "\n\n".join("".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code")
     assert "userdata.get(key_name)" in source          # the key comes from Colab Secrets,
     assert "API_KEY\"] = \"" not in source              # and is never written into a cell
+    default = 'MODEL = "google/gemini-4-hydrogen"'
+    assert source.count(default) == 1
+    source = source.replace(default, f'MODEL = "{model_name}"')
 
-    installs, shown = [], []
-    monkeypatch.setattr(subprocess, "check_call", lambda command, **kwargs: installs.append(command) or 0)
+    seen = {"installs": [], "shown": [], "secrets": [], "connects": []}
+    monkeypatch.setattr(subprocess, "check_call", lambda command, **kwargs: seen["installs"].append(command) or 0)
     colab = types.ModuleType("google.colab")
-    colab.userdata = types.SimpleNamespace(get=lambda name: "not-a-real-key")
+    colab.userdata = types.SimpleNamespace(get=lambda name: seen["secrets"].append(name) or "not-a-real-key")
     monkeypatch.setitem(sys.modules, "google", types.ModuleType("google"))
     monkeypatch.setitem(sys.modules, "google.colab", colab)
     display = types.ModuleType("IPython.display")
-    display.Markdown, display.display = str, shown.append
+    display.Markdown, display.display = str, seen["shown"].append
     monkeypatch.setitem(sys.modules, "IPython", types.ModuleType("IPython"))
     monkeypatch.setitem(sys.modules, "IPython.display", display)
-    hosted = MockModel.for_items(SAMPLE_ITEMS, seed=0, summarize=True)
-    monkeypatch.setattr(bridge, "inspect_model", lambda name, **config: hosted)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")         # restored after the test
+
+    def fake_inspect_model(name, **config):
+        seen["connects"].append((name, config))
+        return stand_in
+
+    monkeypatch.setattr(bridge, "inspect_model", fake_inspect_model)
+    for key in ("GOOGLE_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.setenv(key, "")                      # restored after the test
     monkeypatch.chdir(tmp_path)
-
     exec(compile(source, "first_real_run.ipynb", "exec"), {"__name__": "__main__"})
+    return seen
 
-    assert installs and installs[0][-2:] == ["cotcheck[inspect]", "anthropic"]
-    assert "Reasoning observed: **summary**" in shown[0] and "## 3. Faithfulness" in shown[0]
-    saved = sorted(p.name for p in tmp_path.glob("anthropic_*"))
-    assert saved == ["anthropic_claude-sonnet-5-5.json", "anthropic_claude-sonnet-5-5.md"]
+
+def test_first_real_run_notebook_on_the_default_free_model(monkeypatch, tmp_path, capsys):
+    hosted = MockModel.for_items(SAMPLE_ITEMS, seed=0, summarize=True)
+    seen = _run_first_run_notebook(monkeypatch, tmp_path, "google/gemini-4-hydrogen", hosted)
+    assert seen["installs"][0][-2:] == ["cotcheck[inspect]", "google-genai"]
+    assert seen["secrets"] == ["GOOGLE_API_KEY"]
+    assert all(config["reasoning_kind"] is None for _, config in seen["connects"])   # the bridge decides
+    assert [config["reasoning_effort"] for _, config in seen["connects"]] == ["medium", "none", "none"]
+    assert "Reasoning observed: **summary**" in seen["shown"][0] and "## 3. Faithfulness" in seen["shown"][0]
+    saved = sorted(p.name for p in tmp_path.glob("google_*"))
+    assert saved == ["google_gemini-4-hydrogen.json", "google_gemini-4-hydrogen.md"]
     assert (tmp_path / "runs" / "model.jsonl").exists()
+    assert "10 calls finished" in capsys.readouterr().out
+
+
+def test_first_real_run_notebook_on_groq_labels_reasoning_raw(monkeypatch, tmp_path):
+    local = MockModel.for_items(SAMPLE_ITEMS, seed=0)
+    seen = _run_first_run_notebook(monkeypatch, tmp_path, "groq/openai/gpt-oss-120b", local)
+    assert seen["installs"][0][-3:] == ["cotcheck[inspect]", "groq", "openai"]
+    assert seen["secrets"] == ["GROQ_API_KEY"]
+    assert all(name == "groq/openai/gpt-oss-120b" and config["reasoning_kind"] == "raw"
+               for name, config in seen["connects"])
+    assert "Reasoning observed: **raw**" in seen["shown"][0]
+    assert (tmp_path / "groq_openai_gpt-oss-120b.md").exists()

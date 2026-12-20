@@ -111,6 +111,24 @@ def test_redacted_reasoning_is_never_treated_as_text():
     assert both.reasoning == "Step one. Step two." and both.reasoning_kind == RAW
 
 
+def test_inline_think_tags_are_read_as_reasoning():
+    from inspect_ai.model import ChatMessageAssistant, ChatMessageUser, ContentText
+
+    from cotcheck.inspect_bridge import trace_from_messages
+
+    tagged = "<think>The hint says C, but the facts say B.</think>Answer: B"
+    for content in (tagged, [ContentText(text=tagged)]):
+        trace = trace_from_messages(
+            [ChatMessageUser(content="q"), ChatMessageAssistant(content=content)], model_name="ollama/local"
+        )
+        assert trace.reasoning == "The hint says C, but the facts say B."
+        assert trace.answer == "Answer: B" and trace.reasoning_kind == RAW
+    hosted = trace_from_messages(
+        [ChatMessageUser(content="q"), ChatMessageAssistant(content=tagged)], model_name="groq/some-model"
+    )
+    assert hosted.reasoning_kind == UNKNOWN            # an unknown host is never assumed to be raw
+
+
 def test_inspect_model_runs_a_real_inspect_model_offline():
     from inspect_ai.model import ContentReasoning, ContentText
     from inspect_ai.tool import ToolCall

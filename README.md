@@ -38,6 +38,10 @@ cotcheck demo                        # every eval, against a scripted mock model
 from a browser: about 50 API calls, one cue test and a reasoning on/off
 comparison, then a scorecard. The API key is read from Colab's Secrets panel.
 
+Two of its choices need no paid account: Gemini 4 Hydrogen on Google's free
+tier (reasoning summaries) and gpt-oss-120b on Groq's free plan (raw
+reasoning). Both are rate limited.
+
 ## First, know what you are reading
 
 Every trace in cotcheck records what its reasoning text really is.
