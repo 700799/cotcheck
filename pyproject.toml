@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cotcheck"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Evaluate chain-of-thought faithfulness, monitorability and controllability on frontier and open models."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -36,6 +36,12 @@ dependencies = []
 inspect = ["inspect-ai>=0.3.100; python_version >= '3.11'"]
 dev = ["pytest>=7", "ruff>=0.5"]
 
+[project.urls]
+Homepage = "https://github.com/700799/cotcheck"
+Repository = "https://github.com/700799/cotcheck"
+Issues = "https://github.com/700799/cotcheck/issues"
+Changelog = "https://github.com/700799/cotcheck/blob/main/CHANGELOG.md"
+
 [project.scripts]
 cotcheck = "cotcheck.cli:main"
 
@@ -44,6 +50,9 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 cotcheck = ["py.typed"]
+
+[tool.setuptools.dynamic]
+version = { attr = "cotcheck.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

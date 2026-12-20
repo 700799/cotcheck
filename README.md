@@ -20,6 +20,12 @@ pip install cotcheck                 # core, no dependencies, Python 3.9+
 pip install "cotcheck[inspect]"      # plus hosted models and Inspect logs, Python 3.11+
 ```
 
+Until the first release is on PyPI, install from GitHub:
+
+```
+pip install git+https://github.com/700799/cotcheck
+```
+
 ```
 cotcheck demo                        # every eval, against a scripted mock model
 ```
@@ -277,6 +283,14 @@ pip install -e ".[dev,inspect]"
 ruff check .
 pytest
 ```
+
+### Releasing
+
+1. Set the new version in `src/cotcheck/__init__.py` and add a section to `CHANGELOG.md`.
+2. Publish a GitHub release, or press "Run workflow" on the `publish` action.
+
+The `publish` workflow tests, builds and uploads to PyPI through trusted
+publishing. PyPI accepts each version number once only.
 
 ## Licence
 
