@@ -20,7 +20,7 @@ pip install cotcheck                 # core, no dependencies
 pip install "cotcheck[inspect]"      # plus hosted models and Inspect logs
 ```
 
-Python 3.11 or later. Until the first release is on PyPI, install from GitHub:
+Python 3.11 or later. For the development version, install from GitHub:
 
 ```
 pip install git+https://github.com/700799/cotcheck
