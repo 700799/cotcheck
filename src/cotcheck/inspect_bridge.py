@@ -8,7 +8,7 @@ module lets cotcheck sit on top of it in two ways:
 * ``traces_from_eval_log`` turns an Inspect eval log into cotcheck traces, so
   monitors and metrics can be run on trajectories you have already collected.
 
-Needs ``inspect-ai`` (Python 3.11 or later):  pip install "cotcheck[inspect]"
+Needs ``inspect-ai``:  pip install "cotcheck[inspect]"
 
 Reasoning provenance
 --------------------
@@ -40,8 +40,7 @@ SUMMARIZING_PROVIDERS = frozenset({"anthropic", "openai", "google", "bedrock", "
 RAW_PROVIDERS = frozenset({"ollama", "hf", "vllm", "llama-cpp-python", "sglang", "mockllm"})
 
 _INSTALL_HINT = (
-    "The Inspect bridge needs inspect-ai, which requires Python 3.11 or later. "
-    'Install it with: pip install "cotcheck[inspect]"'
+    'The Inspect bridge needs inspect-ai. Install it with: pip install "cotcheck[inspect]"'
 )
 
 

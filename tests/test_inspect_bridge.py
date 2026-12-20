@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-pytest.importorskip("inspect_ai", reason="the Inspect bridge needs inspect-ai (Python 3.11+)")
+pytest.importorskip("inspect_ai", reason="the Inspect bridge needs inspect-ai")
 
 from cotcheck import RAW, REDACTED, SUMMARY, UNKNOWN, load_traces, render_view  # noqa: E402
 from cotcheck.cli import main  # noqa: E402
