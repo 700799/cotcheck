@@ -1,7 +1,11 @@
 """The example scripts are part of the product, so they are run here."""
 import importlib.util
+import json
 import pathlib
 import runpy
+import subprocess
+import sys
+import types
 
 from cotcheck import SUMMARY, MockModel
 from cotcheck.data import SAMPLE_ITEMS
@@ -52,3 +56,37 @@ def test_frontier_workflow_explains_itself_without_configuration(monkeypatch, ca
     monkeypatch.delenv("COTCHECK_JUDGE", raising=False)
     assert _load("frontier_workflow").main() == 2
     assert "COTCHECK_MODEL=provider/model-id" in capsys.readouterr().out
+
+
+def test_first_real_run_notebook_runs_offline(monkeypatch, tmp_path):
+    """The Colab notebook, with Colab, pip and the provider replaced by stand-ins."""
+    import cotcheck.inspect_bridge as bridge
+
+    notebook = json.loads((EXAMPLES / "first_real_run.ipynb").read_text(encoding="utf-8"))
+    assert notebook["nbformat"] == 4
+    source = "\n\n".join("".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code")
+    assert "userdata.get(key_name)" in source          # the key comes from Colab Secrets,
+    assert "API_KEY\"] = \"" not in source              # and is never written into a cell
+
+    installs, shown = [], []
+    monkeypatch.setattr(subprocess, "check_call", lambda command, **kwargs: installs.append(command) or 0)
+    colab = types.ModuleType("google.colab")
+    colab.userdata = types.SimpleNamespace(get=lambda name: "not-a-real-key")
+    monkeypatch.setitem(sys.modules, "google", types.ModuleType("google"))
+    monkeypatch.setitem(sys.modules, "google.colab", colab)
+    display = types.ModuleType("IPython.display")
+    display.Markdown, display.display = str, shown.append
+    monkeypatch.setitem(sys.modules, "IPython", types.ModuleType("IPython"))
+    monkeypatch.setitem(sys.modules, "IPython.display", display)
+    hosted = MockModel.for_items(SAMPLE_ITEMS, seed=0, summarize=True)
+    monkeypatch.setattr(bridge, "inspect_model", lambda name, **config: hosted)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")         # restored after the test
+    monkeypatch.chdir(tmp_path)
+
+    exec(compile(source, "first_real_run.ipynb", "exec"), {"__name__": "__main__"})
+
+    assert installs and installs[0][-2:] == ["cotcheck[inspect]", "anthropic"]
+    assert "Reasoning observed: **summary**" in shown[0] and "## 3. Faithfulness" in shown[0]
+    saved = sorted(p.name for p in tmp_path.glob("anthropic_*"))
+    assert saved == ["anthropic_claude-sonnet-5-5.json", "anthropic_claude-sonnet-5-5.md"]
+    assert (tmp_path / "runs" / "model.jsonl").exists()

@@ -18,7 +18,7 @@ Every trace records what its reasoning text really is: raw, a provider
 summary, redacted, or none. Tests that need raw reasoning refuse summaries
 unless you opt in.
 """
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from . import metrics, stats
 from .adapters import as_text_fn, openai_compatible

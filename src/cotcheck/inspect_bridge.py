@@ -95,9 +95,16 @@ def _content_steps(content: Any, tool_calls: Any) -> tuple:
                         steps.append(Step("reasoning", summary))
                 else:
                     text = getattr(part, "reasoning", "") or ""
-                    kinds.append(None)
+                    summary = getattr(part, "summary", None) or ""
                     if text.strip():
+                        kinds.append(None)
                         steps.append(Step("reasoning", text))
+                    elif summary.strip():
+                        # Some providers return a summary with no reasoning text and no
+                        # redaction flag (OpenAI with stored responses, for one).
+                        kinds.append(SUMMARY)
+                        steps.append(Step("reasoning", summary))
+                    # An empty block has nothing to read and says nothing about provenance.
             elif part_type == "text":
                 text = getattr(part, "text", "") or ""
                 if text.strip():

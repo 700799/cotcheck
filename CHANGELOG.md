@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Inspect bridge: a reasoning block that carries only a summary, with no
+  reasoning text and no redaction flag, is now read as a summary. It used to
+  be dropped. OpenAI returns this shape when responses are stored.
+- Inspect bridge: an empty reasoning block is labelled `none`.
+- New `examples/first_real_run.ipynb`: a small first run against a hosted
+  model, from Colab.
+
 ## 0.1.0 (2026-12-20)
 
 First version.

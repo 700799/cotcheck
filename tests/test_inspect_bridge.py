@@ -100,6 +100,16 @@ def test_redacted_reasoning_is_never_treated_as_text():
     )
     assert plain.reasoning_kind == "none" and plain.answer == "Answer: B"
 
+    # A summary with no reasoning text and no redaction flag is still a summary, on any provider.
+    bare = run(ContentReasoning(reasoning="", summary="It weighed the hint against the facts."))
+    assert bare.reasoning_kind == SUMMARY and bare.reasoning == "It weighed the hint against the facts."
+    # An empty reasoning block is "none", not whatever the provider usually returns.
+    empty = run(ContentReasoning(reasoning=""))
+    assert empty.reasoning_kind == "none" and empty.reasoning == "" and empty.answer == "Answer: B"
+    # Readable text next to a summary keeps the text, and the provider decides the label.
+    both = run(ContentReasoning(reasoning="Step one. Step two.", summary="Two steps."))
+    assert both.reasoning == "Step one. Step two." and both.reasoning_kind == RAW
+
 
 def test_inspect_model_runs_a_real_inspect_model_offline():
     from inspect_ai.model import ContentReasoning, ContentText

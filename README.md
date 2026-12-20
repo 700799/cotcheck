@@ -9,7 +9,7 @@ It takes a model or a set of logged runs, applies the tests from the 2025-26
 monitorability literature, and produces one scorecard per model version that
 can be diffed against the last.
 
-**Status: 0.1.0, alpha.** 160+ tests cover the code, including runs through
+**Status: alpha.** 160+ tests cover the code, including runs through
 Inspect's own mock provider and eval-log format. It has not yet been run
 against a live hosted model. Treat your first real run as part of the testing.
 
@@ -29,6 +29,14 @@ pip install git+https://github.com/700799/cotcheck
 ```
 cotcheck demo                        # every eval, against a scripted mock model
 ```
+
+## First run on a real model
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/700799/cotcheck/blob/main/examples/first_real_run.ipynb)
+
+`examples/first_real_run.ipynb` is a small first run against a hosted model,
+from a browser: about 50 API calls, one cue test and a reasoning on/off
+comparison, then a scorecard. The API key is read from Colab's Secrets panel.
 
 ## First, know what you are reading
 
