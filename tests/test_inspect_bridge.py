@@ -226,8 +226,14 @@ def test_rate_limited_calls_wait_and_retry(monkeypatch):
     assert model("hi").answer == "Answer: B"
     assert waits == [5.0, 10.0]  # the hint is on the cause, so the backoff applies
 
-    failures.append(Limited("Please try again in 1m2.5s"))
-    monkeypatch.setattr(inspect_bridge._Loop, "run", staticmethod(lambda c: (c.close(), (_ for _ in ()).throw(failures[0]))[1]))
+    failures.append(Limited("Please try again in 14m24s"))  # a daily quota: raised, not waited for
+    always = staticmethod(lambda c: (c.close(), (_ for _ in ()).throw(failures[0]))[1])
+    monkeypatch.setattr(inspect_bridge._Loop, "run", always)
+    with pytest.raises(Limited):
+        model("hi")
+    assert len(waits) == 2
+
+    failures[0] = Limited("Please try again in 1m2.5s")
     with pytest.raises(Limited):
         inspect_bridge.inspect_model("mockllm/model", rate_limit_retries=1)("hi")
     assert waits[-1] == 63.5

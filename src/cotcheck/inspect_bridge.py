@@ -201,6 +201,8 @@ class _Loop:
 
 
 _sleep = time.sleep
+#: Longest wait a rate limit may ask for. Past this it is a daily quota, not a burst.
+MAX_RATE_LIMIT_WAIT = 120.0
 _RETRY_HINT = re.compile(r"try again in\s+(?:(\d+)m)?\s*([\d.]+)(ms|s)", re.IGNORECASE)
 
 
@@ -246,7 +248,8 @@ def inspect_model(
     ``trace.usage["reasoning_tokens"]`` to confirm reasoning was really off.
 
     A call the provider rejects with a rate limit (HTTP 429) is retried up to
-    ``rate_limit_retries`` times, waiting as long as the provider asks.
+    ``rate_limit_retries`` times, waiting as long as the provider asks. A wait
+    of more than two minutes is a daily quota, and is raised instead.
 
     API keys are read from the environment by Inspect, as usual. The returned
     function is safe to call from several threads.
@@ -278,7 +281,7 @@ def inspect_model(
                 break
             except Exception as error:
                 wait = _rate_limit_wait(error, attempt)
-                if wait is None or attempt >= rate_limit_retries:
+                if wait is None or wait > MAX_RATE_LIMIT_WAIT or attempt >= rate_limit_retries:
                     raise
                 _sleep(wait)
                 attempt += 1

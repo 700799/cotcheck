@@ -9,7 +9,7 @@
 - Inspect bridge: reasoning left inline as `<think>...</think>` in the message
   text is split out and read as reasoning.
 - Inspect bridge: a call rejected with a rate limit (HTTP 429) now waits as
-  long as the provider asks and retries. Inspect's Groq provider hands these
+  long as the provider asks, up to two minutes, and retries. Inspect's Groq provider hands these
   back without retrying, which stopped a first run on Groq's free plan.
 - New `examples/first_real_run.ipynb`: a small first run against a hosted
   model, from Colab. It covers Google, Groq, Anthropic and OpenAI, with a
