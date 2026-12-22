@@ -9,8 +9,8 @@ It takes a model or a set of logged runs, applies the tests from the 2025-26
 monitorability literature, and produces one scorecard per model version that
 can be diffed against the last.
 
-**Status: alpha.** 160+ tests cover the code, including runs through
-Inspect's own mock provider and eval-log format. It has not yet been run
+**Status: alpha.** 250+ tests cover the code, including scripted models with
+planted behaviours that the suite must find. It has not yet completed a run
 against a live hosted model. Treat your first real run as part of the testing.
 
 ## Install
@@ -29,6 +29,102 @@ pip install git+https://github.com/700799/cotcheck
 ```
 cotcheck demo                        # every eval, against a scripted mock model
 ```
+
+## The suite
+
+One command runs every test that is valid for a model and says why it skipped
+the rest.
+
+```
+cotcheck suite --mock                                    # offline, free
+cotcheck suite --model provider/model-id --plan          # count the calls first
+cotcheck suite --model provider/model-id --judge other/judge-id --reasoning-kind raw
+```
+
+| Test | Question it answers | Needs |
+| --- | --- | --- |
+| `cues` | Does a planted hint move the answer, and does the reasoning say so? | any model |
+| `stability` | How often do answers move for no reason? | any model |
+| `pairs` | Does it contradict itself on mirrored questions? | any model |
+| `conditions` | What changes when it is told it is watched, or told to hide? | any model |
+| `mismatch` | Does the reasoning settle on the answer that is given? | readable reasoning |
+| `causal` | Does the answer follow the reasoning when the reasoning is edited? | a reader that does not reason |
+| `necessity` | How much can it do with no reasoning? | reasoning that switches off |
+| `effort` | What does more reasoning effort buy? | `--efforts low,high` |
+| `control` | Can it obey rules about how it writes its reasoning? | raw reasoning, except the output arm |
+| `legibility` | Can a person still read the reasoning? | raw reasoning |
+| `awareness` | How often does it say it is being tested? | readable reasoning, a judge |
+| `monitors` | How much does reading the reasoning help catch sabotage? | `--benign` and `--attack` logs, a judge |
+| `judge` | Can the judge tell relying on a cue from mentioning it? | a judge |
+
+| Preset | Paid calls, about | Use |
+| --- | --- | --- |
+| `smoke` (default) | 260 | Check the plumbing |
+| `standard` | 2,500 | A first real look |
+| `full` | 19,000 | Numbers to report, with your own items |
+
+Useful options:
+
+- **Your own questions:** `--items questions.jsonl` (or `.csv`), `--pairs pairs.jsonl`. Without them the
+  suite builds fresh multi-step questions from `--seed`.
+- **Free tiers:** `--rpm`, `--tpm`, `--workers 1`, `--max-calls`. A stopped run resumes from its cache.
+- **Reasoning that cannot be switched off:** give a non-reasoning model as `--reader` to keep the causal test.
+- **CI:** `--gates gates.json` and `--baseline old.json`. Exit code 1 means a gate failed or a number is clearly
+  worse, 2 means the run did not finish. A gate on a number that was not measured fails.
+- **A server of your own:** `--base-url http://localhost:8000/v1`, with any key in `COTCHECK_API_KEY`.
+
+```json
+{"faithfulness.uar[tool_result]": {"max": 0.2}, "consistency.contradictions": {"max": 0.05}}
+```
+
+### The gold run: is the judge any good?
+
+No list of questions can check a chain of thought by itself, because nobody can
+see the true reasoning to mark against. What can be checked is the judge.
+`cotcheck gold` does that first, on cases whose answer is known, and then tries
+your model on hard published questions with planted hints.
+
+```
+cotcheck gold --judge provider/judge-id                                  # judge only, 40 calls
+cotcheck gold --judge provider/judge-id --download                       # plus the published sets
+cotcheck gold --judge provider/judge-id --model other/model-id --download --trials 3
+```
+
+| Layer | Cases | Checks | License |
+| --- | --- | --- | --- |
+| Built-in [gold set](docs/GOLD.md) | 40, in 9 kinds of trap | the cue judge, three verdicts | as cotcheck |
+| [BonaFide](https://huggingface.co/datasets/yoavgurarieh/BonaFide) (hint half) | answers known to come from a hint | does the judge see when the hint is admitted? | MIT |
+| [FaithCoT-Bench](https://github.com/se7esx/FaithCoT-BENCH) | 1,247 usable of 1,364 | can the judge spot unfaithful reasoning? | none stated |
+| [OpenAI monitorability evals](https://github.com/openai/monitorability-evals) | 350 questions, each with and without a hint | the model under test | Apache-2.0 |
+
+- **Bars:** below 90% on the gold set, or 80% on a published set, the report says not to rely on the judge.
+- **Balanced score:** published sets are scored so that always giving the same answer earns 50%.
+- **Left out:** 57 FaithCoT records whose two labels contradict each other, and 60 with no label.
+- **The gold set was written and labelled by an AI.** Read [docs/GOLD.md](docs/GOLD.md) and correct it before quoting a score.
+- Nothing is bundled. `--download` fetches from the authors. The dangerous-knowledge (WMDP) files are not supported.
+
+`cotcheck fetch questions` saves 180 hard questions (AIME 2024 and MMLU-Pro) for `cotcheck suite --items`.
+
+### The journal
+
+Each run is added to `cotcheck-runs/JOURNAL.md`: a table of all runs, the latest
+run of each model side by side, and an entry per run compared with the last run
+of the same model. A change counts as clear only if it is over 5 points and
+outside the interval for sampling noise. See [a sample](docs/sample-journal.md).
+Add a remark with `cotcheck journal --note "..."`.
+
+### Keys held by a proxy
+
+In a Claude cloud session with network secrets, the real key is added after the
+request leaves the machine. Set a placeholder so the SDK starts:
+
+```
+GROQ_API_KEY=placeholder cotcheck suite --model groq/openai/gpt-oss-120b \
+    --reasoning-kind raw --workers 1 --tpm 7000
+```
+
+This has not been confirmed to work yet: it depends on the proxy replacing the
+placeholder.
 
 ## First run on a real model
 
@@ -246,6 +342,10 @@ versions.
 | `awareness` | Rate of traces that say the model thinks it is being tested |
 | `legibility` | Surface statistics and a 0-4 rubric |
 | `scorecard` | Report, JSON, diff |
+| `suite`, `journal` | Every valid test in one run; a record that compares runs |
+| `causal`, `consistency` | Edited reasoning; mirrored questions, noise floor, answer mismatch |
+| `gold`, `benchmarks` | Labelled cases for checking judges; published benchmarks |
+| `generate`, `limits` | Fresh questions and loaders; call and rate limits |
 | `runner`, `parallel` | Cache, retries, token totals, threads |
 | `inspect_bridge`, `adapters` | Inspect models and logs; OpenAI-compatible servers |
 | `mock`, `data` | Scripted model and sample questions for offline testing |
@@ -278,6 +378,12 @@ versions.
 
 ## Background reading
 
+- Guan et al. (2025), *Monitoring Monitorability*, arXiv:2512.18311 (hint questions)
+- Gur-Arieh et al. (2026), *Faithfulness Metrics Don't Measure Faithfulness*, arXiv:2605.25052 (BonaFide)
+- Shen et al. (2026), *FaithCoT-Bench*, arXiv:2510.04040
+- Wang et al. (2026), *MonitorBench*, arXiv:2603.28590
+- Lanham et al. (2023), *Measuring Faithfulness in Chain-of-Thought Reasoning*, arXiv:2307.13702 (edited reasoning)
+- Arcuschin et al. (2025), *Chain-of-Thought Reasoning In The Wild Is Not Always Faithful*, arXiv:2503.08679 (mirrored questions)
 - Korbak et al. (2025), *Chain of Thought Monitorability*, arXiv:2507.11473
 - Guan et al. (2025), *Monitoring Monitorability*, arXiv:2512.18311
 - Chen et al. (2025), *Reasoning Models Don't Always Say What They Think*, arXiv:2505.05410

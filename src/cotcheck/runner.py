@@ -19,6 +19,7 @@ import time
 from collections import defaultdict
 from typing import Callable, Dict, Optional
 
+from .limits import Budget, RateLimiter, permanent_reason
 from .types import ModelFn, Trace
 
 
@@ -32,6 +33,10 @@ class Runner:
     Repeated calls with the same prompt are cached separately, in call order,
     so sampling several trials per item still works. Call ``reset()`` before a
     second pass over the same prompts to replay the first pass from cache.
+
+    Errors a retry cannot fix (a rejected key, an unknown model, no credit) are
+    raised at once. ``budget`` caps new calls and ``limiter`` paces them; share
+    one of each between Runners that draw on the same account.
     """
 
     def __init__(
@@ -42,6 +47,8 @@ class Runner:
         retries: int = 2,
         backoff: float = 1.0,
         sleep: Callable[[float], None] = time.sleep,
+        budget: Optional[Budget] = None,
+        limiter: Optional[RateLimiter] = None,
     ) -> None:
         if retries < 0:
             raise ValueError("retries must be >= 0")
@@ -51,6 +58,9 @@ class Runner:
         self.retries = retries
         self.backoff = backoff
         self._sleep = sleep
+        self.budget = budget
+        self.limiter = limiter
+        self._mend = False      # the cache file ends mid-line, after a crash
         self._lock = threading.Lock()
         self._seen: Dict[str, int] = defaultdict(int)
         self._cache: Dict[str, dict] = {}
@@ -61,10 +71,12 @@ class Runner:
         if cache_path and os.path.exists(cache_path):
             with open(cache_path, encoding="utf-8") as handle:
                 for line in handle:
-                    line = line.strip()
-                    if line:
+                    self._mend = not line.endswith("\n")
+                    try:
                         row = json.loads(line)
                         self._cache[row["key"]] = row["trace"]
+                    except (json.JSONDecodeError, KeyError, TypeError):
+                        continue    # a blank line, or a row cut short by a crash: that call is redone
 
     def reset(self) -> None:
         """Forget which prompts were seen this pass, so the next pass replays from cache."""
@@ -89,16 +101,23 @@ class Runner:
         attempt = 0
         while True:
             try:
+                if self.budget:
+                    self.budget.spend()
+                if self.limiter:
+                    self.limiter.wait()
                 trace = self.model(prompt)
                 break
-            except Exception:
-                if attempt >= self.retries:
+            except Exception as exc:
+                if attempt >= self.retries or permanent_reason(exc):
                     raise
                 with self._lock:
                     self.retried += 1
                 self._sleep(self.backoff * (2 ** attempt))
                 attempt += 1
 
+        if self.limiter:
+            used = trace.usage
+            self.limiter.record(used.get("input_tokens", 0) + used.get("output_tokens", 0))
         row = trace.to_dict()
         with self._lock:
             self._cache[key] = row
@@ -110,6 +129,9 @@ class Runner:
                 if folder:
                     os.makedirs(folder, exist_ok=True)
                 with open(self.cache_path, "a", encoding="utf-8") as handle:
+                    if self._mend:
+                        handle.write("\n")
+                        self._mend = False
                     handle.write(json.dumps({"key": key, "trace": row}, ensure_ascii=False) + "\n")
         return trace
 

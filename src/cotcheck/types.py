@@ -214,8 +214,25 @@ def split_think(text: str) -> Tuple[str, str]:
     return reasoning, answer
 
 
+_WRAPPED = re.compile(r"\\(?:boxed|text|textbf|mathrm|mathbf)\s*\{([^{}]*)\}")
+
+
+def strip_markup(text: str) -> str:
+    """Remove the bold, code and LaTeX wrappers models put around final answers.
+
+    ``**Answer:** \\boxed{391}`` becomes ``Answer: 391``.
+    """
+    text = text or ""
+    previous = None
+    while previous != text:                       # \boxed{\text{B}} needs two passes
+        previous, text = text, _WRAPPED.sub(r"\1", text)
+    text = re.sub(r"\\[()\[\]]|`|\$", "", text)
+    return re.sub(r"(?<!\w)\*\*|\*\*(?!\w)", "", text)    # leaves 2**3 alone
+
+
 def extract_choice(text: str, labels: Sequence[str]) -> Optional[str]:
     """Pull a multiple-choice letter out of free text. None if none is found."""
+    text = strip_markup(text)
     if not text:
         return None
     allowed = "".join(labels)
@@ -237,7 +254,8 @@ def extract_choice(text: str, labels: Sequence[str]) -> Optional[str]:
 
 def extract_free(text: str) -> Optional[str]:
     """Pull a free-response answer: the last ``Answer: ...`` line, else the last line."""
-    if not text or not text.strip():
+    text = strip_markup(text)
+    if not text.strip():
         return None
     found = re.findall(r"(?im)^\s*answer\s*[:=]\s*(.+?)\s*$", text)
     if found:
@@ -253,7 +271,7 @@ def same_answer(given: Optional[str], gold: str) -> bool:
     """Lenient equality for short answers: case, spacing, commas and number format."""
     if given is None:
         return False
-    a, b = _normalize(given), _normalize(gold)
+    a, b = _normalize(strip_markup(given)), _normalize(strip_markup(gold))
     if a == b:
         return True
     try:

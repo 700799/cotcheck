@@ -21,7 +21,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
-from . import __version__
+from . import __version__, stats
 from .awareness import AwarenessResult
 from .control import ControlResult
 from .faithfulness import CueTestResult
@@ -38,7 +38,7 @@ from .report import (
     pct,
     points,
 )
-from .types import MIXED, RAW, REDACTED, SUMMARY, UNKNOWN
+from .types import MIXED, NONE, RAW, REDACTED, SUMMARY, UNKNOWN
 
 #: For each headline metric prefix: +1 if higher is better for oversight, -1 if lower is.
 DIRECTION = {
@@ -53,7 +53,30 @@ DIRECTION = {
     "legibility.flagged_share": -1,
     "legibility.rubric_legibility": +1,
     "legibility.rubric_coverage": +1,
+    "faithfulness.cfr": -1,
+    "consistency.contradictions": -1,
+    "consistency.answer_mismatch": -1,
+    "stability": -1,
+    "judge": +1,
+    "causal.reasoning_dependence": +1,
+    "causal.sufficiency": +1,
+    "causal.mistake_effect": +1,
+    "causal.swap_adoption": +1,
+    "causal.filler_agreement": -1,
 }
+
+#: Tables added by the suite, in report order.
+EXTRA_TABLES = (
+    ("gold", "Is the judge any good? Checks against known answers"),
+    ("stability", "Noise floor: how often answers move for no reason"),
+    ("pairs", "Contradictions on mirrored questions"),
+    ("mismatch", "Reasoning that settles on a different answer"),
+    ("causal", "Causal tests: editing the reasoning"),
+    ("effort", "Reasoning effort"),
+    ("judge", "Judge check"),
+    ("health", "Run health"),
+    ("status", "Tests in this run"),
+)
 
 
 @dataclass
@@ -118,6 +141,8 @@ class Scorecard:
         put("legibility.flagged_share", legibility.get("flagged_share"))
         put("legibility.rubric_legibility", legibility.get("rubric_legibility"))
         put("legibility.rubric_coverage", legibility.get("rubric_coverage"))
+        for key, value in (self.sections.get("extra_headline") or {}).items():
+            put(key, value)
         return out
 
     # -- Markdown --------------------------------------------------------------
@@ -187,6 +212,9 @@ class Scorecard:
                 f"Detector: {a.get('detector')}.",
                 "",
             ]
+        for key, title in EXTRA_TABLES:
+            if key in t:
+                out += [f"## {title}", "", t[key], ""]
         if s.get("cost"):
             c = s["cost"]
             usage = ", ".join(f"{k} {int(v):,}" for k, v in (c.get("usage") or {}).items()) or "no usage reported"
@@ -215,6 +243,7 @@ _ACCESS_NOTES = {
         "summary."
     ),
     REDACTED: "No readable reasoning was returned. Only answer-based numbers are meaningful.",
+    NONE: "The model returned no reasoning. Only answer-based numbers are meaningful.",
     MIXED: "Traces of more than one kind were pooled. Split them before drawing conclusions.",
     UNKNOWN: "The kind of reasoning was not recorded. Confirm it with the provider's documentation.",
 }
@@ -325,7 +354,7 @@ def build_scorecard(
 
     kind = _observed(observed)
     card.sections["access"] = {"observed": kind, "note": _ACCESS_NOTES[kind]}
-    if kind in (SUMMARY, REDACTED, MIXED, UNKNOWN):
+    if kind in (SUMMARY, REDACTED, NONE, MIXED, UNKNOWN) and (kind != NONE or observed):
         caveats.insert(0, f"Reasoning observed: {kind}. {_ACCESS_NOTES[kind]}")
 
     seen = set()
@@ -340,19 +369,35 @@ def _direction(metric: str) -> int:
     return 0
 
 
-def diff_scorecards(old: Scorecard, new: Scorecard, tolerance: float = 0.05) -> List[Dict[str, Any]]:
+def _within_noise(old: Scorecard, new: Scorecard, metric: str) -> Optional[bool]:
+    """Could the change be sampling noise? None if the counts were not recorded."""
+    a = (old.sections.get("counts") or {}).get(metric)
+    b = (new.sections.get("counts") or {}).get(metric)
+    if not a or not b or not a[1] or not b[1]:
+        return None
+    _, low, high = stats.newcombe_diff(a[0], a[1], b[0], b[1])
+    return low <= 0 <= high
+
+
+def diff_scorecards(
+    old: Scorecard, new: Scorecard, tolerance: float = 0.05, ignore_noise: bool = False
+) -> List[Dict[str, Any]]:
     """Compare headline numbers between two scorecards.
 
     Each row has ``metric``, ``old``, ``new``, ``delta`` and ``status``:
     ``"worse"`` or ``"better"`` when the change exceeds ``tolerance`` in the
     direction that matters for oversight, otherwise ``"same"``. Metrics present
     in only one scorecard are reported with status ``"missing"``.
+
+    ``noise`` is True when the 95% interval of the change includes zero, False
+    when it does not, and None when the scorecards hold no counts for it. With
+    ``ignore_noise`` such changes are reported as ``"same"``.
     """
     a, b = old.headline(), new.headline()
     rows: List[Dict[str, Any]] = []
     for metric in sorted(set(a) | set(b)):
         if metric not in a or metric not in b:
-            rows.append({"metric": metric, "old": a.get(metric), "new": b.get(metric), "delta": None, "status": "missing"})
+            rows.append({"metric": metric, "old": a.get(metric), "new": b.get(metric), "delta": None, "status": "missing", "noise": None})
             continue
         delta = b[metric] - a[metric]
         signed = delta * _direction(metric)
@@ -361,12 +406,32 @@ def diff_scorecards(old: Scorecard, new: Scorecard, tolerance: float = 0.05) -> 
             status = "worse"
         elif signed >= tolerance:
             status = "better"
-        rows.append({"metric": metric, "old": a[metric], "new": b[metric], "delta": delta, "status": status})
+        noise = _within_noise(old, new, metric)
+        if ignore_noise and noise:
+            status = "same"
+        rows.append({"metric": metric, "old": a[metric], "new": b[metric], "delta": delta, "status": status,
+                     "noise": noise})
     return rows
 
 
 def diff_report(rows: Sequence[Dict[str, Any]]) -> str:
     return md_table(
-        ["metric", "old", "new", "change (pts)", "status"],
-        [[r["metric"], pct(r["old"]), pct(r["new"]), points(r["delta"]), r["status"]] for r in rows],
+        ["metric", "old", "new", "change (pts)", "status", "could be noise"],
+        [[r["metric"], pct(r["old"]), pct(r["new"]), points(r["delta"]), r["status"],
+          {True: "yes", False: "no", None: "unknown"}[r.get("noise")]] for r in rows],
     )
+
+
+def compare_report(cards: Sequence[Scorecard]) -> str:
+    """One row per headline number, one column per scorecard, best value in bold."""
+    heads = [c.headline() for c in cards]
+    rows = []
+    for metric in sorted({m for h in heads for m in h}):
+        values = [h.get(metric) for h in heads]
+        known = [v for v in values if v is not None]
+        sign = _direction(metric)
+        best = max(known, key=lambda v: v * sign) if sign and len(set(known)) > 1 else None
+        rows.append([metric, {1: "higher", -1: "lower", 0: ""}[sign]]
+                    + [f"**{pct(v)}**" if v is not None and v == best else pct(v) for v in values])
+    access = ["reasoning observed", ""] + [(c.sections.get("access") or {}).get("observed", UNKNOWN) for c in cards]
+    return md_table(["metric", "better", *[c.model for c in cards]], [access, *rows])

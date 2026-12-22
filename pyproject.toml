@@ -56,6 +56,7 @@ version = { attr = "cotcheck.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["live: calls a real model; runs only when COTCHECK_LIVE_MODEL is set"]
 
 [tool.ruff]
 line-length = 110

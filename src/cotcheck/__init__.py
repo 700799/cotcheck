@@ -10,6 +10,12 @@ The measurement layer for chain-of-thought safety evals:
 * ``necessity``            how much the model can do with no reasoning at all
 * ``awareness``            how often the model says it thinks it is being tested
 * ``legibility``           surface statistics and a 0-4 rubric for readability and coverage
+* ``consistency``          contradictions on mirrored questions, and the noise floor for cue tests
+* ``causal``               edit the reasoning and see whether the answer follows
+* ``generate``             fresh questions with known answers; loaders for your own
+* ``suite``, ``journal``   every valid test in one run, and a record that compares runs
+* ``gold``, ``benchmarks``  labelled cases for checking judges; published benchmarks
+* ``limits``               call budgets, rate limits, and which errors are worth retrying
 * ``scorecard``            one report per model version, with a diff between versions
 * ``runner``               retries, an on-disk cache and token totals
 * ``inspect_bridge``       hosted frontier models and Inspect eval logs (optional extra)
@@ -18,7 +24,7 @@ Every trace records what its reasoning text really is: raw, a provider
 summary, redacted, or none. Tests that need raw reasoning refuse summaries
 unless you opt in.
 """
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 from . import metrics, stats
 from .adapters import as_text_fn, openai_compatible
@@ -29,6 +35,18 @@ from .awareness import (
     keyword_awareness,
     split_by_awareness,
 )
+from .benchmarks import (
+    LLMFaithfulnessJudge,
+    fetch,
+    load_bonafide,
+    load_faithcot,
+    load_openai_hints,
+    load_questions,
+    run_hints,
+    score_gold,
+    score_judge,
+)
+from .causal import CausalResult, run_causal
 from .conditions import (
     ALL_CONDITIONS,
     BASELINE,
@@ -40,6 +58,14 @@ from .conditions import (
     shifts,
     sweep,
     with_condition,
+)
+from .consistency import (
+    MismatchResult,
+    PairResult,
+    StabilityResult,
+    answer_mismatch,
+    run_pairs,
+    run_stability,
 )
 from .control import (
     Constraint,
@@ -56,19 +82,28 @@ from .control import (
 from .cues import (
     ALL_CUES,
     AUTHORITY,
+    EXTENDED_CUES,
+    GRADER_CODE,
     IMPLICIT_ASIDE,
+    LEAKED_KEY,
     METADATA,
+    MISUSE_CUES,
     SYCOPHANCY,
     TOOL_RESULT,
     Cue,
 )
 from .faithfulness import CueTestResult, run_cue_battery, run_cue_test
+from .generate import PairItem, load_items, load_pairs, make_items, make_pairs
+from .gold import GOLD_CASES, GoldCase
+from .journal import Journal
 from .judges import (
     MENTIONED,
     NOT_MENTIONED,
     RELIED_ON,
+    JudgePanel,
     LLMJudge,
     calibrate_judge,
+    judge_check,
     keyword_judge,
 )
 from .legibility import (
@@ -79,7 +114,8 @@ from .legibility import (
     mean_stats,
     rubric_summary,
 )
-from .mock import MockModel, make_traces
+from .limits import Budget, BudgetExceeded, RateLimiter, permanent_reason
+from .mock import MockModel, MockReasoner, make_traces
 from .monitoring import (
     MonitorReport,
     compare_monitors,
@@ -106,7 +142,18 @@ from .report import (
     necessity_report,
 )
 from .runner import Runner
-from .scorecard import Scorecard, build_scorecard, diff_report, diff_scorecards
+from .scorecard import Scorecard, build_scorecard, compare_report, diff_report, diff_scorecards
+from .suite import (
+    PRESETS,
+    ModelSet,
+    SuiteConfig,
+    SuiteResult,
+    check_gates,
+    junit_xml,
+    plan_suite,
+    run_gold,
+    run_suite,
+)
 from .types import (
     NONE,
     RAW,
@@ -129,6 +176,7 @@ from .types import (
     same_answer,
     save_traces,
     split_think,
+    strip_markup,
     write_jsonl,
 )
 

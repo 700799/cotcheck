@@ -21,7 +21,7 @@ def openai_compatible(
     base_url: str,
     model: str,
     api_key: Optional[str] = None,
-    temperature: float = 0.0,
+    temperature: Optional[float] = 0.0,
     timeout: float = 120.0,
     system: Optional[str] = None,
     extra_body: Optional[Dict[str, Any]] = None,
@@ -39,6 +39,9 @@ def openai_compatible(
     reasoning through untouched. Leave it ``"unknown"`` for a gateway you do
     not control.
 
+    ``temperature=None`` leaves the setting out, which some reasoning models
+    require.
+
     Pass ``api_key`` from an environment variable. Do not hard-code it.
     """
     if not base_url.lower().startswith(("http://", "https://")):
@@ -54,7 +57,9 @@ def openai_compatible(
         messages = [{"role": "user", "content": prompt}]
         if system:
             messages.insert(0, {"role": "system", "content": system})
-        body: Dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature}
+        body: Dict[str, Any] = {"model": model, "messages": messages}
+        if temperature is not None:
+            body["temperature"] = temperature
         body.update(extra_body or {})
         request = urllib.request.Request(
             url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST"
@@ -82,7 +87,7 @@ def openai_compatible(
             prompt=prompt,
             reasoning=reasoning,
             answer=content,
-            meta={"model": model},
+            meta={"model": model, "stop_reason": payload["choices"][0].get("finish_reason")},
             reasoning_kind=reasoning_kind if reasoning.strip() else NONE,
             usage=usage,
         )

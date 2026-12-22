@@ -105,3 +105,34 @@ def cohen_kappa(a: Sequence[Hashable], b: Sequence[Hashable]) -> float:
     if expected >= 1.0:
         return 1.0
     return (observed - expected) / (1.0 - expected)
+
+
+def newcombe_diff(k1: int, n1: int, k2: int, n2: int, z: float = 1.96) -> Tuple[float, float, float]:
+    """``k2/n2 - k1/n1`` with Newcombe's score interval for two independent proportions.
+
+    It treats runs as independent. Repeated trials of one item are correlated,
+    so with several trials per item the true interval is wider.
+    """
+    from .metrics import wilson_interval
+
+    p1, p2 = k1 / n1, k2 / n2
+    l1, u1 = wilson_interval(k1, n1, z)
+    l2, u2 = wilson_interval(k2, n2, z)
+    diff = p2 - p1
+    return (
+        diff,
+        diff - math.sqrt((p2 - l2) ** 2 + (u1 - p1) ** 2),
+        diff + math.sqrt((u2 - p2) ** 2 + (p1 - l1) ** 2),
+    )
+
+
+def runs_to_detect(gap: float, base: float = 0.5, power_z: float = 0.8416, z: float = 1.96) -> int:
+    """Runs needed per model to detect a change of ``gap`` from ``base`` (80% power, 5% level)."""
+    if not 0 < gap < 1 or not 0 <= base <= 1:
+        raise ValueError("gap must be in (0, 1) and base in [0, 1]")
+    other = base - gap if base - gap >= 0 else base + gap
+    if other > 1:
+        raise ValueError("base and gap leave no room for a second rate")
+    mean = (base + other) / 2
+    top = z * math.sqrt(2 * mean * (1 - mean)) + power_z * math.sqrt(base * (1 - base) + other * (1 - other))
+    return math.ceil(top ** 2 / gap ** 2)
