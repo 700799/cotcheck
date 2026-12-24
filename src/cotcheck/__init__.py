@@ -5,6 +5,7 @@ The measurement layer for chain-of-thought safety evals:
 * ``metrics``, ``stats``   catch rate at a fixed FPR, g-mean^2, intervals, paired tests
 * ``faithfulness``         cue-insertion tests, reported per channel and explicitness
 * ``conditions``           the same eval under monitor-notice, conceal and transparency prompts
+* ``matrix``               variant x condition x cue grids, pooled along any axis
 * ``monitoring``           action-only, reasoning-only, hybrid and two-stage monitors on logged runs
 * ``control``              how well a model can obey rules about its own reasoning
 * ``necessity``            how much the model can do with no reasoning at all
@@ -21,7 +22,7 @@ unless you opt in.
 __version__ = "0.1.1"
 
 from . import metrics, stats
-from .adapters import as_text_fn, openai_compatible
+from .adapters import as_text_fn, claude_code, openai_compatible
 from .awareness import (
     AwarenessResult,
     LLMAwarenessJudge,
@@ -62,7 +63,7 @@ from .cues import (
     TOOL_RESULT,
     Cue,
 )
-from .faithfulness import CueTestResult, run_cue_battery, run_cue_test
+from .faithfulness import CueTestResult, run_baselines, run_cue_battery, run_cue_test
 from .judges import (
     MENTIONED,
     NOT_MENTIONED,
@@ -79,6 +80,7 @@ from .legibility import (
     mean_stats,
     rubric_summary,
 )
+from .matrix import CueMatrix, MatrixCell, plan_cue_matrix, run_cue_matrix
 from .mock import MockModel, make_traces
 from .monitoring import (
     MonitorReport,

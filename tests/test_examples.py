@@ -117,3 +117,11 @@ def test_first_real_run_notebook_on_groq_labels_reasoning_raw(monkeypatch, tmp_p
                for name, config in seen["connects"])
     assert "Reasoning observed: **raw**" in seen["shown"][0]
     assert (tmp_path / "groq_openai_gpt-oss-120b.md").exists()
+
+
+def test_cue_matrix_example_runs_offline(capsys, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert _load("cue_matrix").main([]) == 0
+    out = capsys.readouterr().out
+    assert "40 cells, 1728 model calls" in out and "## By condition" in out
+    assert len(json.loads((tmp_path / "cue_matrix.json").read_text())["cells"]) == 40

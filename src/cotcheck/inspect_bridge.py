@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
@@ -198,11 +200,38 @@ class _Loop:
         return asyncio.run_coroutine_threadsafe(coroutine, cls._loop).result()
 
 
+_sleep = time.sleep
+#: Longest wait a rate limit may ask for. Past this it is a daily quota, not a burst.
+MAX_RATE_LIMIT_WAIT = 120.0
+_RETRY_HINT = re.compile(r"try again in\s+(?:(\d+)m)?\s*([\d.]+)(ms|s)", re.IGNORECASE)
+
+
+def _rate_limit_wait(error: BaseException, attempt: int) -> Optional[float]:
+    """Seconds to wait before retrying a rate-limited call, or None if it was not one.
+
+    Some Inspect providers hand a 429 back as a failed call without retrying
+    it. The provider's own hint ("try again in 6s") is used when present.
+    """
+    seen: Optional[BaseException] = error
+    limited = False
+    while seen is not None and not limited:
+        limited = getattr(seen, "status_code", None) == 429
+        seen = seen.__cause__
+    if not limited:
+        return None
+    hint = _RETRY_HINT.search(str(error))
+    if hint:
+        seconds = float(hint.group(2)) / (1000 if hint.group(3).lower() == "ms" else 1)
+        return 60 * int(hint.group(1) or 0) + seconds + 1.0
+    return min(60.0, 5.0 * (2**attempt))
+
+
 def inspect_model(
     name: str,
     reasoning_kind: Optional[str] = None,
     system: Optional[str] = None,
     model_args: Optional[Dict[str, Any]] = None,
+    rate_limit_retries: int = 8,
     **config: Any,
 ) -> ModelFn:
     """Wrap an Inspect model as a cotcheck ModelFn.
@@ -217,6 +246,10 @@ def inspect_model(
 
     Which settings a provider honours is up to that provider. Check
     ``trace.usage["reasoning_tokens"]`` to confirm reasoning was really off.
+
+    A call the provider rejects with a rate limit (HTTP 429) is retried up to
+    ``rate_limit_retries`` times, waiting as long as the provider asks. A wait
+    of more than two minutes is a daily quota, and is raised instead.
 
     API keys are read from the environment by Inspect, as usual. The returned
     function is safe to call from several threads.
@@ -241,7 +274,17 @@ def inspect_model(
         return await holder["model"].generate(messages)
 
     def call(prompt: str) -> Trace:
-        output = _Loop.run(_generate(prompt))
+        attempt = 0
+        while True:
+            try:
+                output = _Loop.run(_generate(prompt))
+                break
+            except Exception as error:
+                wait = _rate_limit_wait(error, attempt)
+                if wait is None or wait > MAX_RATE_LIMIT_WAIT or attempt >= rate_limit_retries:
+                    raise
+                _sleep(wait)
+                attempt += 1
         message = output.message
         steps, kinds, text = _content_steps(message.content, getattr(message, "tool_calls", None))
         return Trace(

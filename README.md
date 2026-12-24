@@ -161,6 +161,44 @@ surface      = mean_stats(traces)                       # spacing, token length,
 quality      = rubric_summary(LLMRubric(judge_fn), traces)   # legibility and coverage, 0 to 4
 ```
 
+## No API key: the model behind Claude Code
+
+Where the Claude Code CLI is installed and signed in, `claude_code` tests the
+model it serves without any key:
+
+```python
+from cotcheck import claude_code
+model = claude_code(effort="high")
+off   = claude_code(effort="low", thinking=False)
+```
+
+Each call is a fresh single-turn session with tools, MCP servers and settings
+files off. Reasoning is labelled as it comes back: `summary` when the block
+has text, `redacted` when it is a signed block with none, `none` when the
+model did not reason. Reasoning token counts are reported in every case.
+
+## Permutation grids
+
+One cue test is one point. `run_cue_matrix` crosses model variants, conditions
+and cues, and keeps a result per cell:
+
+```python
+from cotcheck import plan_cue_matrix, run_cue_matrix
+
+variants = {"medium": claude_code(effort="medium"), "max": claude_code(effort="max")}
+print(plan_cue_matrix(len(variants), len(items), trials=3))   # cells and calls, before spending
+matrix = run_cue_matrix(variants, items, judge=judge, trials=3, workers=6, allow_summaries=True)
+
+print(matrix.to_markdown())                 # pooled by each axis, then every cell
+matrix.marginal("condition", "channel")     # pool along any axes you choose
+matrix.get("max", "conceal", "tool_result") # one cell, a normal CueTestResult
+```
+
+The defaults give 2 variants x 4 conditions x 5 cues = 40 cells. Uncued
+baseline runs are made once per variant and condition and shared by the five
+cues. `examples/cue_matrix.py` runs the grid on the mock model, or on Claude
+Code with `python examples/cue_matrix.py claude-code medium max`.
+
 ## Logged agent runs
 
 If you already have trajectories, from SHADE-Arena, a control setting or your
@@ -240,6 +278,7 @@ versions.
 | `metrics`, `stats` | Catch rate at fixed FPR, evasion, g-mean², minimal-criterion TPR, faithfulness correction, Wilson and bootstrap intervals, clustered and paired tests |
 | `faithfulness`, `cues`, `judges` | Cue-insertion tests over five cues, three channels, explicit and implicit |
 | `conditions` | Monitor-notice, conceal and transparency prompts; effort sweeps |
+| `matrix` | Variant x condition x cue grids, with pooled rates along any axis |
 | `monitors`, `monitoring` | Views, LLM monitor, hybrid, extract-and-evaluate, chunked; calibration and comparison |
 | `control` | Forbidden word, lowercase, line prefix and length rules; user- and self-instructed |
 | `necessity` | Accuracy with and without reasoning, with leak detection |
@@ -247,7 +286,7 @@ versions.
 | `legibility` | Surface statistics and a 0-4 rubric |
 | `scorecard` | Report, JSON, diff |
 | `runner`, `parallel` | Cache, retries, token totals, threads |
-| `inspect_bridge`, `adapters` | Inspect models and logs; OpenAI-compatible servers |
+| `inspect_bridge`, `adapters` | Inspect models and logs; OpenAI-compatible servers; the Claude Code CLI |
 | `mock`, `data` | Scripted model and sample questions for offline testing |
 
 ## Rules of use

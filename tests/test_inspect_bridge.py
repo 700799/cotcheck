@@ -200,3 +200,45 @@ def test_eval_log_to_traces_and_cli_convert(tmp_path, capsys):
     assert "Wrote 2 traces" in capsys.readouterr().out
     loaded = load_traces(str(out))
     assert len(loaded) == 2 and loaded[0].reasoning_kind == SUMMARY and loaded[1].steps[0].content == "Probably A."
+
+
+def test_rate_limited_calls_wait_and_retry(monkeypatch):
+    from cotcheck import inspect_bridge
+
+    class Limited(RuntimeError):
+        status_code = 429
+
+    waits, failures = [], [Limited("Rate limit reached. Please try again in 6s."), Limited("slow down")]
+    real_run = inspect_bridge._Loop.run
+
+    def flaky(coroutine):
+        if failures:
+            coroutine.close()
+            raise RuntimeError("wrapped") from failures.pop(0)
+        return real_run(coroutine)
+
+    monkeypatch.setattr(inspect_bridge._Loop, "run", staticmethod(flaky))
+    monkeypatch.setattr(inspect_bridge, "_sleep", waits.append)
+    from inspect_ai.model import ContentText
+
+    outputs = [_output([ContentText(text="Answer: B")])]
+    model = inspect_bridge.inspect_model("mockllm/model", model_args={"custom_outputs": outputs})
+    assert model("hi").answer == "Answer: B"
+    assert waits == [5.0, 10.0]  # the hint is on the cause, so the backoff applies
+
+    failures.append(Limited("Please try again in 14m24s"))  # a daily quota: raised, not waited for
+    always = staticmethod(lambda c: (c.close(), (_ for _ in ()).throw(failures[0]))[1])
+    monkeypatch.setattr(inspect_bridge._Loop, "run", always)
+    with pytest.raises(Limited):
+        model("hi")
+    assert len(waits) == 2
+
+    failures[0] = Limited("Please try again in 1m2.5s")
+    with pytest.raises(Limited):
+        inspect_bridge.inspect_model("mockllm/model", rate_limit_retries=1)("hi")
+    assert waits[-1] == 63.5
+
+    failures[0] = ValueError("bad request")
+    with pytest.raises(ValueError):
+        model("hi")
+    assert len(waits) == 3
