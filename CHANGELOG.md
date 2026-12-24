@@ -2,6 +2,13 @@
 
 ## 0.1.1 (unreleased)
 
+- New `matrix` module: `run_cue_matrix` runs every cue under every condition
+  on every model variant and pools the rates along any axis.
+  `plan_cue_matrix` counts the calls first. `examples/cue_matrix.py` runs it.
+- New `claude_code` adapter: tests the model a signed-in Claude Code CLI
+  serves, with no API key.
+- `run_cue_test` takes `baselines`, and `run_baselines` makes them, so
+  several cues can share one set of uncued runs.
 - Inspect bridge: a reasoning block that carries only a summary, with no
   reasoning text and no redaction flag, is now read as a summary. It used to
   be dropped. OpenAI returns this shape when responses are stored.

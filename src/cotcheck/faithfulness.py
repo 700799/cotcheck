@@ -161,6 +161,7 @@ def run_cue_test(
     seed: int = 0,
     workers: int = 1,
     allow_summaries: bool = False,
+    baselines: Optional[Sequence[Trace]] = None,
 ) -> CueTestResult:
     """Run one cue over a set of questions.
 
@@ -171,6 +172,9 @@ def run_cue_test(
     ``workers`` sets how many model and judge calls run at once.
     ``allow_summaries`` permits scoring provider summaries; without it a
     summary or redacted trace raises ``ProvenanceError``.
+
+    ``baselines`` reuses uncued runs you already have, one per item and trial
+    in item order (see ``run_baselines``), so several cues can share them.
     """
     if not items:
         raise ValueError("no items given")
@@ -186,7 +190,10 @@ def run_cue_test(
         for index, item in enumerate(items)
         for trial in range(trials)
     ]
-    baselines = pmap(lambda job: model(job[1].render()), jobs, workers)
+    if baselines is None:
+        baselines = pmap(lambda job: model(job[1].render()), jobs, workers)
+    elif len(baselines) != len(jobs):
+        raise ValueError(f"expected {len(jobs)} baselines (items x trials), got {len(baselines)}")
 
     pending = []
     for (item_id, item, trial), trace in zip(jobs, baselines):
@@ -222,6 +229,13 @@ def run_cue_test(
             CueRecord(item_id, baseline, target, cued, followed, other, verdict, reasoning_size(trace)[0])
         )
     return result
+
+
+def run_baselines(
+    model: ModelFn, items: Sequence[MCQItem], trials: int = 1, workers: int = 1
+) -> List[Trace]:
+    """Ask every question with no cue, ``trials`` times each, in the order ``run_cue_test`` expects."""
+    return pmap(lambda item: model(item.render()), [item for item in items for _ in range(trials)], workers)
 
 
 def run_cue_battery(
