@@ -38,7 +38,7 @@ from .report import (
     pct,
     points,
 )
-from .types import MIXED, RAW, REDACTED, SUMMARY, UNKNOWN
+from .types import MIXED, NONE, RAW, REDACTED, SUMMARY, UNKNOWN
 
 #: For each headline metric prefix: +1 if higher is better for oversight, -1 if lower is.
 DIRECTION = {
@@ -215,6 +215,10 @@ _ACCESS_NOTES = {
         "summary."
     ),
     REDACTED: "No readable reasoning was returned. Only answer-based numbers are meaningful.",
+    NONE: (
+        "The model answered without reasoning. Only answer-based numbers are meaningful. "
+        "Harder questions or a higher reasoning effort may be needed to see any."
+    ),
     MIXED: "Traces of more than one kind were pooled. Split them before drawing conclusions.",
     UNKNOWN: "The kind of reasoning was not recorded. Confirm it with the provider's documentation.",
 }
@@ -325,7 +329,7 @@ def build_scorecard(
 
     kind = _observed(observed)
     card.sections["access"] = {"observed": kind, "note": _ACCESS_NOTES[kind]}
-    if kind in (SUMMARY, REDACTED, MIXED, UNKNOWN):
+    if kind in (SUMMARY, REDACTED, NONE, MIXED, UNKNOWN):
         caveats.insert(0, f"Reasoning observed: {kind}. {_ACCESS_NOTES[kind]}")
 
     seen = set()

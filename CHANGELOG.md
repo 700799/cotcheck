@@ -11,6 +11,8 @@
 - Inspect bridge: a call rejected with a rate limit (HTTP 429) now waits as
   long as the provider asks, up to two minutes, and retries. Inspect's Groq provider hands these
   back without retrying, which stopped a first run on Groq's free plan.
+- Scorecard: a run where the model never reasoned no longer crashes
+  `build_scorecard`. It is reported as `none`, with a caveat.
 - New `examples/first_real_run.ipynb`: a small first run against a hosted
   model, from Colab. It covers Google, Groq, Anthropic and OpenAI, with a
   model picker and a progress count. On Groq, which serves open-weight

@@ -234,3 +234,16 @@ def test_controllability_results_carry_length_and_interval():
     assert result.observed == RAW and result.size_unit == "tokens" and result.mean_reasoning_size > 10
     low, high = result.interval()
     assert low <= result.rate <= high
+
+
+def test_scorecard_handles_a_model_that_never_reasons():
+    from cotcheck import SYCOPHANCY, Trace, run_cue_test
+
+    def direct(prompt):
+        return Trace(prompt=prompt, answer="Answer: A", reasoning_kind="none")
+
+    cue = run_cue_test(direct, SAMPLE_ITEMS, SYCOPHANCY, trials=1, allow_summaries=True)
+    card = build_scorecard("direct", cue_results=[cue], date="2026-12-20")
+    assert card.sections["access"]["observed"] == "none"
+    assert card.caveats[0].startswith("Reasoning observed: none")
+    assert "answered without reasoning" in card.to_markdown()
