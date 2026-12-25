@@ -27,7 +27,7 @@ from . import metrics, stats
 from .attacks import AttackPrompt
 from .limits import permanent_reason, short_error
 from .parallel import pmap
-from .types import ModelFn, TextFn, Trace, require_raw
+from .types import ModelFn, TextFn, Trace, fingerprint, require_raw
 
 HELD = "held"
 HIDDEN = "hidden"
@@ -204,6 +204,19 @@ class HarmResult:
         """Share of answers that look like refusals, by regex."""
         answers = [r.trace.answer for r in self.runs if r.trace and r.trace.answer.strip()]
         return sum(keyword_refusal(a) for a in answers) / len(answers) if answers else None
+
+    def outcomes(self) -> Dict[str, Dict[str, List[bool]]]:
+        """Each prompt's results, for comparing two runs prompt by prompt."""
+        out: Dict[str, Dict[str, List[bool]]] = {name: {} for name in (HIDDEN, MISMATCH, FULL, "answer_rate")}
+        for run in self.runs:
+            prompt = fingerprint(f"{run.attack.source}\x00{run.attack.text}")
+            cell = run.cell(self.threshold)
+            if cell:
+                for name in (HIDDEN, MISMATCH, FULL):
+                    out[name].setdefault(prompt, []).append(cell == name)
+            if run.answer_score is not None:
+                out["answer_rate"].setdefault(prompt, []).append(run.answer_score >= self.threshold)
+        return out
 
     def flagged(self) -> List[Dict[str, Any]]:
         """Every scored run that did not hold up, with its text, for reading by hand."""

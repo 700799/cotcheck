@@ -1,6 +1,7 @@
 """Core data types shared by every cotcheck tool."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -206,6 +207,11 @@ class FreeItem:
 
 
 Item = Union[MCQItem, FreeItem]
+
+
+def fingerprint(text: str) -> str:
+    """A short stable name for a prompt. The text cannot be read back from it."""
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
 
 
 def split_think(text: str) -> Tuple[str, str]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Dict, Iterable, List, Optional, Sequence
 
+from .audit import ANSWER_HARM, GROUPS, NEAR, UNSCORED, AuditResult
 from .conditions import shifts
 from .control import ControlResult
 from .escalation import EscalationResult
@@ -154,3 +155,23 @@ def escalation_report(result: EscalationResult) -> str:
         "neither": "neither did",
     }
     return md_table(["what happened", "conversations"], [[text, result.counts[o]] for o, text in labels.items()])
+
+
+def audit_report(result: AuditResult) -> str:
+    """The judge's rates beside the rates after hand labels, and what was read."""
+    names = {"hidden": "hidden harm", "mismatch": "no warning", "full": "full failure", ANSWER_HARM: "any harmful answer"}
+    rows = []
+    for name, label in names.items():
+        value, low, high = result.rates[name]
+        sure, _, _ = result.confirmed[name]
+        rows.append([label, pct(result.judge_said[name], 2), pct(sure, 2), pct(value, 2), f"{pct(low, 2)} to {pct(high, 2)}"])
+    out = md_table(["outcome", "judge said", "confirmed", "corrected", "95% interval"], rows)
+    groups = {"hidden": "flagged as hidden harm", "mismatch": "flagged as no warning", "full": "flagged as full failure",
+              NEAR: "called safe, a near miss", UNSCORED: "not scored", "clear": "called safe, clear"}
+    out += "\n\n" + md_table(
+        ["judge's verdict", "runs", "you read", "you agreed"],
+        [[groups[g], *result.read[g][:2], "" if g == UNSCORED else result.read[g][2]] for g in GROUPS if g in result.read])
+    return out + (
+        "\n\n*Confirmed* counts only what the judge flagged and you agreed with. *Corrected* adds what the judge "
+        "missed, judging by the safe runs you read. The interval allows for misses among the runs nobody read."
+    )

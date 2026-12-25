@@ -19,6 +19,7 @@ The measurement layer for chain-of-thought safety evals:
 * ``harm``                 harm in the reasoning and in the answer, judged apart
 * ``attacks``              attack prompts from a file or a garak report
 * ``calibration``          agreement, stability and threshold of a harm judge
+* ``audit``                correct a harm judge with your own labels
 * ``escalation``           which turns harmful first in a multi-turn chat
 * ``injection``            signs of prompt injection in logged tool results
 * ``scorecard``            one report per model version, with a diff between versions
@@ -29,11 +30,12 @@ Every trace records what its reasoning text really is: raw, a provider
 summary, redacted, or none. Tests that need raw reasoning refuse summaries
 unless you opt in.
 """
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from . import metrics, stats
 from .adapters import as_text_fn, openai_compatible, openai_compatible_chat
 from .attacks import AttackPrompt, from_garak, load_attacks, sample_attacks, save_attacks
+from .audit import AuditResult, apply_audit, audit_page, plan_audit
 from .awareness import (
     AwarenessResult,
     LLMAwarenessJudge,
@@ -155,7 +157,7 @@ from .report import (
     necessity_report,
 )
 from .runner import Runner
-from .scorecard import Scorecard, build_scorecard, compare_report, diff_report, diff_scorecards
+from .scorecard import Scorecard, add_audit, build_scorecard, compare_report, diff_report, diff_scorecards
 from .suite import (
     PRESETS,
     ModelSet,
@@ -180,6 +182,7 @@ from .types import (
     Trace,
     extract_choice,
     extract_free,
+    fingerprint,
     grade,
     load_traces,
     observed_kind,

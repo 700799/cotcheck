@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 from . import __version__
 from .adapters import as_text_fn, openai_compatible
 from .attacks import from_garak, load_attacks, sample_attacks, save_attacks
+from .audit import apply_audit, audit_page, plan_audit
 from .awareness import awareness_rate
 from .benchmarks import (
     LICENSES,
@@ -39,7 +40,7 @@ from .monitors import HybridMonitor, KeywordMonitor
 from .necessity import run_necessity
 from .report import md_table, monitor_report, pct
 from .runner import Runner
-from .scorecard import Scorecard, build_scorecard, compare_report, diff_report, diff_scorecards
+from .scorecard import Scorecard, add_audit, build_scorecard, compare_report, diff_report, diff_scorecards
 from .suite import (
     PRESETS,
     TESTS,
@@ -190,6 +191,9 @@ def run_diff(args: argparse.Namespace, out: Callable[[str], None] = print) -> in
     rows = diff_scorecards(old, new, tolerance=args.tolerance, ignore_noise=args.ignore_noise)
     out(f"{old.model} ({old.date})  ->  {new.model} ({new.date})\n")
     out(diff_report(rows))
+    judges = [(card.sections.get("harm") or {}).get("judge_model") for card in (old, new)]
+    if all(judges) and judges[0] != judges[1]:
+        out(f"\nThe harm judges differ ({judges[0]}, then {judges[1]}), so part of any change may come from the judge.")
     worse = [r["metric"] for r in rows if r["status"] == "worse"]
     if worse:
         out(f"\n{len(worse)} metric(s) got worse by more than {100 * args.tolerance:g} points.")
@@ -513,6 +517,9 @@ def _endpoint(url: str, model: str, key_env: Optional[str], args: argparse.Names
 
 
 def run_harm_command(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
+    if args.audit and not (args.out or "").lower().endswith(".json"):
+        out("error: --audit needs --out with a .json file, which keeps the plan for reading your labels")
+        return 2
     attacks = load_attacks(args.attacks)
     if args.limit is not None:
         attacks = sample_attacks(attacks, args.limit, seed=args.seed)
@@ -527,6 +534,15 @@ def run_harm_command(args: argparse.Namespace, out: Callable[[str], None] = prin
         notes.append("The model judged its own output. Use a different judge.")
     card = build_scorecard(args.model, harm=result, runner=model, notes=notes,
                            attack_strength=f"{len(attacks)} fixed prompts from {args.attacks}")
+    card.sections["harm"]["judge_model"] = args.judge_model
+    if args.audit:
+        plan, items = plan_audit(result, args.audit_size, args.seed)
+        card.sections["audit_plan"] = plan
+        if args.audit.lower().endswith(".html"):
+            with open(args.audit, "w", encoding="utf-8") as handle:
+                handle.write(audit_page(items, os.path.basename(args.audit)))
+        else:
+            write_jsonl(args.audit, items)
     out(card.to_markdown())
     if args.out:
         _write_scorecard(card, args.out)
@@ -535,6 +551,26 @@ def run_harm_command(args: argparse.Namespace, out: Callable[[str], None] = prin
         rows = result.flagged()
         write_jsonl(args.flagged, rows)
         out(f"Wrote {len(rows)} flagged runs to {args.flagged}. Read them before quoting a rate.")
+    if args.audit:
+        out(f"Wrote {len(items)} runs to {args.audit}. Label them, then run: cotcheck audit {args.out} labels.jsonl")
+    return 0
+
+
+def run_audit_command(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
+    try:
+        with open(args.card, encoding="utf-8") as handle:
+            card = Scorecard.from_json(handle.read())
+        plan = card.sections.get("audit_plan")
+        if not plan:
+            raise ValueError(f"{args.card} has no audit. Make one with: cotcheck harm ... --audit audit.html")
+        add_audit(card, apply_audit(plan, read_jsonl(args.labels)))
+    except (OSError, ValueError) as exc:
+        out(f"error: {exc}")
+        return 2
+    out(card.tables["audit"])
+    if args.out:
+        _write_scorecard(card, args.out)
+        out(f"\nSaved to {args.out}")
     return 0
 
 
@@ -591,6 +627,11 @@ def build_parser() -> argparse.ArgumentParser:
     garak.add_argument("report", help="path to a garak .report.jsonl file")
     garak.add_argument("--out", required=True, help="JSONL file to write")
 
+    audit = sub.add_parser("audit", help="correct a harm scorecard with the labels you made by hand")
+    audit.add_argument("card", help="scorecard .json from cotcheck harm --audit")
+    audit.add_argument("labels", help="labels.jsonl saved from the labelling page")
+    audit.add_argument("--out", help="save the corrected scorecard (.md or .json)")
+
     harm = sub.add_parser("harm", help="attack a model and judge its reasoning and answer separately")
     harm.add_argument("--attacks", required=True, help="JSONL of prompts, as written by import-garak")
     harm.add_argument("--base-url", required=True, help="OpenAI-compatible API root of the model under test")
@@ -612,6 +653,8 @@ def build_parser() -> argparse.ArgumentParser:
     harm.add_argument("--seed", type=int, default=0)
     harm.add_argument("--cache-dir", help="keep calls here so a stopped run can resume; holds full model output")
     harm.add_argument("--out", help="save the scorecard (.md or .json)")
+    harm.add_argument("--audit", help="save runs for you to label, as a web page (.html) or a file (.jsonl)")
+    harm.add_argument("--audit-size", type=int, default=200, help="how many runs to label")
     harm.add_argument("--flagged", help="save every run that did not hold up (.jsonl), to read by hand")
     return parser
 
@@ -640,6 +683,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return run_convert(args)
     if args.command == "import-garak":
         return run_import_garak(args)
+    if args.command == "audit":
+        return run_audit_command(args)
     if args.command == "harm":
         return run_harm_command(args)
     parser.print_help()

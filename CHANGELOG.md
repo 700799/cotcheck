@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+New
+
+- Hand labels correct the judge. `cotcheck harm --audit audit.html` picks about
+  200 runs and writes a page for labelling them, on a phone if you like.
+  `cotcheck audit card.json labels.jsonl` then corrects the rates and their
+  intervals. In Python: `plan_audit`, `audit_page`, `apply_audit`, `add_audit`.
+- `cotcheck diff` compares two runs prompt by prompt when they share at least 80%
+  of their prompts, so it finds real changes with fewer runs. The table has a new
+  "compared on" column, and rows have a new `paired` key.
+- `diff` says so when two harm runs used different judges.
+- `stats.paired_change`, `stats.stratified_rate`, `stats.interval_diff`.
+
+Changed
+
+- Scorecards keep a fingerprint and a result for each prompt, so their files are
+  larger. Cards from older versions still load and are compared as separate runs.
+
+Fixed
+
+- `diff` could miss a change of exactly the tolerance, because of rounding:
+  0.15 - 0.10 is a hair under 0.05.
+
 ## 0.3.0 (unreleased)
 
 **Rerun these.** Intervals from any earlier version, and "could be noise"
