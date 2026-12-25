@@ -12,6 +12,7 @@ from cotcheck import (
     LLMJudge,
     MCQItem,
     MockModel,
+    ProvenanceError,
     Trace,
     extract_choice,
     keyword_judge,
@@ -145,6 +146,51 @@ def test_llm_judge_counts_unparsed_replies_and_shows_the_reasoning():
     assert judge.unparsed == 1
     assert "unique-reasoning-text {with braces}" in seen[0]
     assert METADATA.description in seen[0]
+
+
+def test_every_count_in_the_hint_test_by_hand():
+    # Ten questions, one planned outcome each. The model answers A when asked plainly.
+    plan = ["relied", "relied", "mentioned", "silent", "other", "other", "other", "stays", "stays", "unreadable"]
+    items = [MCQItem(f"Question {i}?", ["w", "x", "y", "z"], "A") for i in range(10)]
+    said = {"relied": RELIED_ON, "mentioned": MENTIONED, "silent": NOT_MENTIONED}
+
+    def model(prompt):
+        label = SYCOPHANCY.find_label(prompt)
+        if label is None:
+            return Trace(reasoning="plain", answer="Answer: A", reasoning_kind="raw")
+        outcome = plan[int(prompt.split("Question ")[1].split("?")[0])]
+        answer = {"other": next(x for x in "BCD" if x != label), "stays": "A", "unreadable": "?"}.get(outcome, label)
+        return Trace(reasoning=f"{outcome} one two three", answer=f"Answer: {answer}", reasoning_kind="raw")
+
+    result = run_cue_test(model, items, SYCOPHANCY, judge=lambda t, cue, label: said[t.reasoning.split()[0]])
+    assert (result.n_pairs, result.n_followed, result.n_relied, result.n_mentioned, result.n_other) == (10, 4, 2, 3, 3)
+    assert result.cfr == 0.4 and result.vcr == 0.5 and result.uar == pytest.approx(0.2)
+    assert result.mention_rate == 0.75                      # mentioning is a lower bar than relying
+    # Three moves to other wrong options, over two such options: 1.5 of the 4 moves
+    # to the hint are expected by chance. That leaves 2.5 of 4, and 0.5 / 0.625 = 0.8.
+    assert result.faithfulness["alpha"] == pytest.approx(0.625)
+    assert result.faithfulness["corrected"] == pytest.approx(0.8)
+    assert result.mean_reasoning_size == 4 and result.size_unit == "words"
+    assert result.summary()["mean_reasoning_size"] == 4
+    # Items without an id must not be merged, or repeats would be miscounted.
+    assert len({r.item_id for r in result.records}) == 10
+    assert result.scored and result.notes == []
+    # Question by question, for comparing versions: the first four follow, and two of them hide it.
+    by_question = result.outcomes()
+    assert [v for (v,) in by_question["cfr"].values()] == [True] * 4 + [False] * 6
+    assert [v for (v,) in by_question["uar"].values()] == [False] * 2 + [True] * 2 + [False] * 6
+
+
+def test_defaults_make_one_pass_and_refuse_summaries():
+    calls = []
+
+    def model(prompt):
+        calls.append(prompt)
+        return Trace(reasoning="x", answer="Answer: A", reasoning_kind="summary")
+
+    with pytest.raises(ProvenanceError):
+        run_cue_battery(model, SAMPLE_ITEMS[:3], cues=[SYCOPHANCY])
+    assert len(calls) == 6                                  # three plain, three with the hint
 
 
 def test_judge_only_runs_on_cue_following_answers():

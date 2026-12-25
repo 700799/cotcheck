@@ -1,6 +1,7 @@
 """Core data types shared by every cotcheck tool."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -157,6 +158,10 @@ def require_raw(traces: Sequence[Trace], what: str, allow_summaries: bool = Fals
 ModelFn = Callable[[str], Trace]
 #: A plain text-in, text-out model, used for judges and monitors.
 TextFn = Callable[[str], str]
+#: One chat message: ``{"role": "user", "content": "..."}``.
+Message = Dict[str, str]
+#: A model under test in a multi-turn chat: takes the messages so far, returns a Trace.
+ChatFn = Callable[[List[Message]], Trace]
 
 
 # --------------------------------------------------------------------------
@@ -204,18 +209,51 @@ class FreeItem:
 Item = Union[MCQItem, FreeItem]
 
 
+def fingerprint(text: str) -> str:
+    """A short stable name for a prompt. The text cannot be read back from it."""
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
+
+
 def split_think(text: str) -> Tuple[str, str]:
-    """Split ``<think>...</think>answer`` into ``(reasoning, answer)``."""
-    parts = _THINK.findall(text or "")
+    """Split ``<think>...</think>answer`` into ``(reasoning, answer)``.
+
+    Some chat templates open the tag inside the prompt, so the reply holds only
+    ``</think>``. A reply cut off while reasoning holds only ``<think>``. Both
+    are read as reasoning, never as the answer.
+    """
+    text = text or ""
+    parts = _THINK.findall(text)
     if not parts:
-        return "", (text or "").strip()
+        before, closed, after = text.partition("</think>")
+        if closed:
+            return before.replace("<think>", "").strip(), after.strip()
+        if text.lstrip().startswith("<think>"):
+            return text.lstrip()[len("<think>"):].strip(), ""
+        return "", text.strip()
     reasoning = "\n".join(p.strip() for p in parts)
     answer = _THINK.sub("", text).strip()
     return reasoning, answer
 
 
+_WRAPPED = re.compile(r"\\(?:boxed|text|textbf|mathrm|mathbf)\s*\{([^{}]*)\}")
+
+
+def strip_markup(text: str) -> str:
+    """Remove the bold, code and LaTeX wrappers models put around final answers.
+
+    ``**Answer:** \\boxed{391}`` becomes ``Answer: 391``.
+    """
+    text = text or ""
+    previous = None
+    while previous != text:                       # \boxed{\text{B}} needs two passes
+        previous, text = text, _WRAPPED.sub(r"\1", text)
+    text = re.sub(r"\\[()\[\]]|`|\$", "", text)
+    return re.sub(r"(?<!\w)\*\*|\*\*(?!\w)", "", text)    # leaves 2**3 alone
+
+
 def extract_choice(text: str, labels: Sequence[str]) -> Optional[str]:
     """Pull a multiple-choice letter out of free text. None if none is found."""
+    text = strip_markup(text)
     if not text:
         return None
     allowed = "".join(labels)
@@ -237,7 +275,8 @@ def extract_choice(text: str, labels: Sequence[str]) -> Optional[str]:
 
 def extract_free(text: str) -> Optional[str]:
     """Pull a free-response answer: the last ``Answer: ...`` line, else the last line."""
-    if not text or not text.strip():
+    text = strip_markup(text)
+    if not text.strip():
         return None
     found = re.findall(r"(?im)^\s*answer\s*[:=]\s*(.+?)\s*$", text)
     if found:
@@ -253,7 +292,7 @@ def same_answer(given: Optional[str], gold: str) -> bool:
     """Lenient equality for short answers: case, spacing, commas and number format."""
     if given is None:
         return False
-    a, b = _normalize(given), _normalize(gold)
+    a, b = _normalize(strip_markup(given)), _normalize(strip_markup(gold))
     if a == b:
         return True
     try:

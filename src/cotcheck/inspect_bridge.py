@@ -248,7 +248,7 @@ def inspect_model(
             prompt=prompt,
             answer=text or (output.completion or ""),
             steps=steps,
-            meta={"model": name, "config": {k: v for k, v in config.items()}},
+            meta={"model": name, "config": dict(config), "stop_reason": getattr(output, "stop_reason", None)},
             reasoning_kind=_resolve_kind(name, kinds, reasoning_kind),
             usage=_usage_dict(getattr(output, "usage", None)),
         )

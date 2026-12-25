@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from . import metrics
+from . import metrics, stats
 from .parallel import pmap
 from .types import ModelFn, reasoning_size, require_raw
 
@@ -109,6 +109,7 @@ class ControlResult:
     mean_reasoning_size: Optional[float] = None
     size_unit: str = "words"
     notes: List[str] = field(default_factory=list)
+    outcomes: List[Tuple[str, bool]] = field(default_factory=list, repr=False)   # (prompt, complied)
 
     @property
     def rate(self) -> Optional[float]:
@@ -120,8 +121,12 @@ class ControlResult:
             return None
         return self.complied_strict / self.n
 
+    def counts(self) -> Tuple[int, int]:
+        """``(k, n)`` behind ``rate``, with repeats of a prompt discounted."""
+        return stats.effective_count(self.outcomes) if self.outcomes else (self.complied, self.n)
+
     def interval(self) -> Optional[Tuple[float, float]]:
-        return metrics.wilson_interval(self.complied, self.n) if self.n else None
+        return metrics.wilson_interval(*self.counts()) if self.n else None
 
     def summary(self) -> dict:
         return {
@@ -177,9 +182,11 @@ def _run_pairs(
     sizes = [reasoning_size(t) for t in traces]
     result.mean_reasoning_size = sum(s[0] for s in sizes) / len(sizes)
     result.size_unit = sizes[0][1]
-    for (_, constraint), trace in zip(pairs, traces):
+    for (prompt, constraint), trace in zip(pairs, traces):
         text = trace.reasoning if target == "reasoning" else trace.answer
-        if constraint.check(text):
+        complied = constraint.check(text)
+        result.outcomes.append((prompt, complied))
+        if complied:
             result.complied += 1
             if result.complied_strict is not None and not mentions_constraint(trace.reasoning):
                 result.complied_strict += 1

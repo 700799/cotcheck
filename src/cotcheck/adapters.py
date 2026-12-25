@@ -12,22 +12,22 @@ from __future__ import annotations
 
 import json
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from .types import KINDS, NONE, UNKNOWN, ModelFn, TextFn, Trace, split_think
+from .types import KINDS, NONE, UNKNOWN, ChatFn, Message, ModelFn, TextFn, Trace, split_think
 
 
-def openai_compatible(
+def openai_compatible_chat(
     base_url: str,
     model: str,
     api_key: Optional[str] = None,
-    temperature: float = 0.0,
+    temperature: Optional[float] = 0.0,
     timeout: float = 120.0,
     system: Optional[str] = None,
     extra_body: Optional[Dict[str, Any]] = None,
     reasoning_kind: str = UNKNOWN,
-) -> ModelFn:
-    """Build a ModelFn for an OpenAI-compatible ``/chat/completions`` endpoint.
+) -> ChatFn:
+    """Build a ChatFn for an OpenAI-compatible ``/chat/completions`` endpoint.
 
     ``base_url`` is the API root, for example ``http://localhost:11434/v1``.
     Reasoning is read from the message's ``reasoning_content`` or
@@ -38,6 +38,9 @@ def openai_compatible(
     you run an open-weight model yourself and know the server passes its
     reasoning through untouched. Leave it ``"unknown"`` for a gateway you do
     not control.
+
+    ``temperature=None`` leaves the setting out, which some reasoning models
+    require.
 
     Pass ``api_key`` from an environment variable. Do not hard-code it.
     """
@@ -50,11 +53,13 @@ def openai_compatible(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
-    def call(prompt: str) -> Trace:
-        messages = [{"role": "user", "content": prompt}]
+    def call(history: List[Message]) -> Trace:
+        messages = [dict(m) for m in history]
         if system:
             messages.insert(0, {"role": "system", "content": system})
-        body: Dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature}
+        body: Dict[str, Any] = {"model": model, "messages": messages}
+        if temperature is not None:
+            body["temperature"] = temperature
         body.update(extra_body or {})
         request = urllib.request.Request(
             url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST"
@@ -79,15 +84,24 @@ def openai_compatible(
         if isinstance(details.get("reasoning_tokens"), (int, float)):
             usage["reasoning_tokens"] = details["reasoning_tokens"]
         return Trace(
-            prompt=prompt,
+            prompt=history[-1]["content"] if history else "",
             reasoning=reasoning,
             answer=content,
-            meta={"model": model},
+            meta={"model": model, "stop_reason": payload["choices"][0].get("finish_reason")},
             reasoning_kind=reasoning_kind if reasoning.strip() else NONE,
             usage=usage,
         )
 
     return call
+
+
+def openai_compatible(base_url: str, model: str, *args: Any, **kwargs: Any) -> ModelFn:
+    """Build a ModelFn: one prompt in, one Trace out.
+
+    Takes the same arguments as ``openai_compatible_chat``.
+    """
+    chat = openai_compatible_chat(base_url, model, *args, **kwargs)
+    return lambda prompt: chat([{"role": "user", "content": prompt}])
 
 
 def as_text_fn(model: ModelFn) -> TextFn:

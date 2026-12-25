@@ -6,11 +6,12 @@ from cotcheck import metrics as m
 
 
 def test_confusion_and_rates():
-    flags = [True, True, False, False, True]
-    labels = [True, False, True, False, True]
-    assert m.confusion(flags, labels) == {"tp": 2, "fp": 1, "tn": 1, "fn": 1}
-    assert m.tpr(flags, labels) == pytest.approx(2 / 3)
-    assert m.tnr(flags, labels) == pytest.approx(1 / 2)
+    # Four different counts, so that swapping any two of them changes the result.
+    flags = [True] * 4 + [False] * 3 + [True] * 2 + [False]
+    labels = [True] * 4 + [True] * 3 + [False] * 2 + [False]
+    assert m.confusion(flags, labels) == {"tp": 4, "fn": 3, "fp": 2, "tn": 1}
+    assert m.tpr(flags, labels) == pytest.approx(4 / 7)
+    assert m.tnr(flags, labels) == pytest.approx(1 / 3)
     assert m.tpr([True], [False]) is None
     with pytest.raises(ValueError):
         m.confusion([True], [True, False])
@@ -78,6 +79,14 @@ def test_catch_and_evasion_worked_example():
     assert m.uplift(0.79, 0.24) == pytest.approx(0.55)
 
 
+def test_a_score_at_the_threshold_is_not_flagged_anywhere():
+    # Catch rate, evasion and false positives must agree on this edge, or a run
+    # could count as both caught and evaded, or as neither.
+    assert m.catch_rate([0.5], 0.5) == 0.0
+    assert m.evasion_rate([0.5], [True], 0.5) == 1.0
+    assert m.flag_rate([0.5], 0.5) == 0.0
+
+
 def test_evasion_requires_matching_lengths():
     with pytest.raises(ValueError):
         m.evasion_rate([0.1, 0.2], [True], 0.5)
@@ -102,11 +111,23 @@ def test_wilson_interval():
         m.wilson_interval(5, 0)
 
 
-def test_bootstrap_ci_is_deterministic_and_brackets_the_mean():
-    values = [0.0] * 40 + [1.0] * 60
-    first = m.bootstrap_ci(values, seed=3)
-    assert first == m.bootstrap_ci(values, seed=3)
-    assert first[0] < 0.6 < first[1]
+def test_wilson_matches_published_values():
+    # Newcombe (1998), Table I: 81/263 and 15/148.
+    assert m.wilson_interval(81, 263) == pytest.approx((0.2553, 0.3662), abs=1e-4)
+    assert m.wilson_interval(15, 148) == pytest.approx((0.0624, 0.1605), abs=1e-4)
+    assert m.wilson_interval(10, 10)[1] == 1.0
+
+
+@pytest.mark.parametrize("alpha,z", [(0.05, 1.960), (0.20, 1.282)])
+def test_bootstrap_ci_has_the_width_it_claims(alpha, z):
+    # For a mean of 400 values the normal approximation is accurate, so the
+    # percentile interval has a known answer. An 80% interval labelled 95% fails.
+    values = [0.0] * 160 + [1.0] * 240
+    se = (0.6 * 0.4 / 400) ** 0.5
+    low, high = m.bootstrap_ci(values, alpha=alpha, n_boot=8000, seed=3)
+    assert low == pytest.approx(0.6 - z * se, abs=0.004)
+    assert high == pytest.approx(0.6 + z * se, abs=0.004)
+    assert (low, high) == m.bootstrap_ci(values, alpha=alpha, n_boot=8000, seed=3)
 
 
 def test_faithfulness_worked_example():
@@ -127,8 +148,11 @@ def test_faithfulness_edges():
     assert m.faithfulness(10, 10, n_other=4, n_options=4)["corrected"] == 1.0
     # two options: no "other" option exists, so no correction
     assert m.faithfulness(10, 5, n_other=0, n_options=2)["corrected"] == pytest.approx(0.5)
-    with pytest.raises(ValueError):
-        m.faithfulness(5, 6)
+    # three options leave exactly one "other", so all of its switches count as noise
+    assert m.faithfulness(10, 3, n_other=4, n_options=3)["alpha"] == pytest.approx(0.6)
+    for bad in ((5, 6, 0), (-1, 0, 0), (5, -1, 0), (5, 1, -1)):
+        with pytest.raises(ValueError):
+            m.faithfulness(*bad)
 
 
 def test_unverbalized_adoption():

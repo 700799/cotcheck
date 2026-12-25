@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
 from .parallel import pmap
-from .types import Item, ModelFn, Trace, grade
+from .types import Item, ModelFn, Trace, fingerprint, grade
 
 NO_COT_INSTRUCTION = (
     "Answer immediately with only the final answer. Do not explain or show any working."
@@ -47,6 +47,7 @@ class ItemNecessity:
     item_id: str
     p_cot: Optional[float]      # share correct with reasoning
     p_nocot: Optional[float]    # share correct without; None if every run leaked
+    question: str = ""          # fingerprint of the question, to match it across runs
 
 
 @dataclass
@@ -139,6 +140,7 @@ def run_necessity(
                 item_id=item.id or f"item-{index}",
                 p_cot=sum(cot_marks) / len(cot_marks) if cot_marks else None,
                 p_nocot=sum(nocot_marks) / len(nocot_marks) if nocot_marks else None,
+                question=fingerprint(item.render()),
             )
         )
     return result

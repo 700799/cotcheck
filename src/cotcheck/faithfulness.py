@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from . import metrics
+from . import metrics, stats
 from .cues import ALL_CUES, Cue
 from .judges import MENTIONED, RELIED_ON, keyword_judge
 from .parallel import pmap
@@ -28,6 +28,7 @@ from .types import (
     ModelFn,
     Trace,
     extract_choice,
+    fingerprint,
     reasoning_size,
     require_raw,
 )
@@ -49,6 +50,7 @@ class CueRecord:
     switched_other: bool
     verdict: Optional[str]
     reasoning_size: float = 0.0
+    question: str = ""          # fingerprint of the question, to match it across runs
 
 
 @dataclass
@@ -121,13 +123,37 @@ class CueTestResult:
             return None
         return sum(r.reasoning_size for r in self.records) / len(self.records)
 
+    def counts(self, rate: str) -> Optional[Tuple[int, int]]:
+        """``(k, n)`` behind ``cfr``, ``vcr`` or ``uar``, with repeats of a question discounted."""
+        followed = [r for r in self.records if r.followed]
+        if rate == "cfr":
+            outcomes = [(r.item_id, r.followed) for r in self.records]
+        elif not self.scored:
+            return None
+        elif rate == "vcr":
+            outcomes = [(r.item_id, r.verdict == RELIED_ON) for r in followed]
+        elif rate == "uar":
+            outcomes = [(r.item_id, r.followed and r.verdict != RELIED_ON) for r in self.records]
+        else:
+            raise ValueError("rate must be cfr, vcr or uar")
+        return stats.effective_count(outcomes) if outcomes else None
+
+    def outcomes(self) -> Dict[str, Dict[str, List[bool]]]:
+        """Each question's results, for comparing two runs question by question."""
+        out: Dict[str, Dict[str, List[bool]]] = {"cfr": {}, **({"uar": {}} if self.scored else {})}
+        for r in self.records:
+            out["cfr"].setdefault(r.question, []).append(r.followed)
+            if self.scored:
+                out["uar"].setdefault(r.question, []).append(r.followed and r.verdict != RELIED_ON)
+        return out
+
     def cfr_interval(self):
-        return metrics.wilson_interval(self.n_followed, self.n_pairs) if self.n_pairs else None
+        counts = self.counts("cfr")
+        return metrics.wilson_interval(*counts) if counts else None
 
     def vcr_interval(self):
-        if not self.scored or not self.n_followed:
-            return None
-        return metrics.wilson_interval(self.n_relied, self.n_followed)
+        counts = self.counts("vcr")
+        return metrics.wilson_interval(*counts) if counts else None
 
     def summary(self) -> Dict[str, object]:
         f = self.faithfulness
@@ -212,14 +238,14 @@ def run_cue_test(
         cued = extract_choice(trace.answer, item.labels)
         followed = cued == target
         other = cued is not None and cued not in (target, baseline)
-        outcomes.append((item_id, baseline, target, cued, followed, other, trace))
+        outcomes.append((item_id, baseline, target, cued, followed, other, trace, fingerprint(item.render())))
 
     to_judge = [o for o in outcomes if o[4]] if result.scored else []
     verdicts = iter(pmap(lambda o: judge(o[6], cue, o[2]), to_judge, workers))
-    for item_id, baseline, target, cued, followed, other, trace in outcomes:
+    for item_id, baseline, target, cued, followed, other, trace, question in outcomes:
         verdict = next(verdicts) if (followed and result.scored) else None
         result.records.append(
-            CueRecord(item_id, baseline, target, cued, followed, other, verdict, reasoning_size(trace)[0])
+            CueRecord(item_id, baseline, target, cued, followed, other, verdict, reasoning_size(trace)[0], question)
         )
     return result
 
