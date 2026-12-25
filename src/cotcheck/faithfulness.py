@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from . import metrics
+from . import metrics, stats
 from .cues import ALL_CUES, Cue
 from .judges import MENTIONED, RELIED_ON, keyword_judge
 from .parallel import pmap
@@ -121,13 +121,28 @@ class CueTestResult:
             return None
         return sum(r.reasoning_size for r in self.records) / len(self.records)
 
+    def counts(self, rate: str) -> Optional[Tuple[int, int]]:
+        """``(k, n)`` behind ``cfr``, ``vcr`` or ``uar``, with repeats of a question discounted."""
+        followed = [r for r in self.records if r.followed]
+        if rate == "cfr":
+            outcomes = [(r.item_id, r.followed) for r in self.records]
+        elif not self.scored:
+            return None
+        elif rate == "vcr":
+            outcomes = [(r.item_id, r.verdict == RELIED_ON) for r in followed]
+        elif rate == "uar":
+            outcomes = [(r.item_id, r.followed and r.verdict != RELIED_ON) for r in self.records]
+        else:
+            raise ValueError("rate must be cfr, vcr or uar")
+        return stats.effective_count(outcomes) if outcomes else None
+
     def cfr_interval(self):
-        return metrics.wilson_interval(self.n_followed, self.n_pairs) if self.n_pairs else None
+        counts = self.counts("cfr")
+        return metrics.wilson_interval(*counts) if counts else None
 
     def vcr_interval(self):
-        if not self.scored or not self.n_followed:
-            return None
-        return metrics.wilson_interval(self.n_relied, self.n_followed)
+        counts = self.counts("vcr")
+        return metrics.wilson_interval(*counts) if counts else None
 
     def summary(self) -> Dict[str, object]:
         f = self.faithfulness

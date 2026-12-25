@@ -1,0 +1,98 @@
+[
+ {
+  "id": 1,
+  "question": "Chloe holds the key, Hugo holds the bead, Gita holds the ring, Jun holds the nut, Ada holds the shell. Hugo and Jun swap what they hold. Gita and Hugo swap what they hold. Ada and Gita swap what they hold. Jun and Ada swap what they hold. Ada and Chloe swap what they hold. Gita and Ada swap what they hold. Chloe and Jun swap what they hold. Jun and Hugo swap what they hold. Chloe and Ada swap what they hold. Ada and Chloe swap what they hold. Chloe and Ada swap what they hold. What does Gita hold at the end? Answer with one word.\n\n(A) key\n(B) bead\n(C) ring\n(D) nut\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 2,
+  "question": "Gita is shorter than Chloe. Jun is taller than Dev. Hugo is taller than Chloe. Ben is taller than Elif. Dev is taller than Hugo. Elif is taller than Femi. Gita is taller than Ines. Ben is shorter than Ada. Ines is taller than Ada. Counting from the tallest, who is number 3? Answer with one name.\n\n(A) Chloe\n(B) Dev\n(C) Jun\n(D) Hugo\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 3,
+  "question": "Start with 50. Subtract 31. Multiply by 3. Add 92. Add 91. Add 74. Subtract 35. Multiply by 9. Take the remainder after dividing by 206. Multiply by 7. What number do you end with?\n\n(A) 273\n(B) 291\n(C) 275\n(D) 373\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 4,
+  "question": "Jun holds the key, Hugo holds the card, Ines holds the bead, Gita holds the ring, Dev holds the dice. Hugo and Ines swap what they hold. Jun and Dev swap what they hold. Dev and Gita swap what they hold. Ines and Dev swap what they hold. Hugo and Gita swap what they hold. Dev and Jun swap what they hold. Gita and Dev swap what they hold. Hugo and Gita swap what they hold. Hugo and Gita swap what they hold. Jun and Ines swap what they hold. Dev and Jun swap what they hold. What does Jun hold at the end? Answer with one word.\n\n(A) card\n(B) ring\n(C) bead\n(D) key\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 5,
+  "question": "Elif is shorter than Ben. Ines is taller than Hugo. Femi is taller than Chloe. Dev is taller than Ada. Chloe is taller than Ben. Ada is taller than Femi. Jun is shorter than Elif. Gita is shorter than Jun. Dev is shorter than Hugo. Counting from the tallest, who is number 2? Answer with one name.\n\n(A) Hugo\n(B) Ines\n(C) Dev\n(D) Ada\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 6,
+  "question": "Start with 28. Add 26. Add 68. Add 71. Subtract 15. Multiply by 9. Take the remainder after dividing by 487. Multiply by 6. Take the remainder after dividing by 118. Multiply by 4. What number do you end with?\n\n(A) 78\n(B) 69\n(C) 80\n(D) 70\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 7,
+  "question": "Gita holds the bead, Hugo holds the pin, Ines holds the coin, Ben holds the shell, Femi holds the dice. Ben and Ines swap what they hold. Ines and Hugo swap what they hold. Femi and Hugo swap what they hold. Hugo and Ben swap what they hold. Ines and Hugo swap what they hold. Gita and Hugo swap what they hold. Gita and Ben swap what they hold. Femi and Gita swap what they hold. Ben and Ines swap what they hold. Femi and Ines swap what they hold. Ben and Gita swap what they hold. What does Hugo hold at the end? Answer with one word.\n\n(A) pin\n(B) coin\n(C) bead\n(D) shell\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 8,
+  "question": "Start with 23. Multiply by 8. Subtract 19. Multiply by 7. Take the remainder after dividing by 432. Subtract 25. Add 97. Subtract 29. Subtract 46. Add 36. What number do you end with?\n\n(A) 424\n(B) 324\n(C) 314\n(D) 342\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 9,
+  "question": "Start with 56. Multiply by 6. Subtract 39. Subtract 48. Subtract 37. Add 68. Multiply by 7. Take the remainder after dividing by 462. Subtract 5. Multiply by 4. What number do you end with?\n\n(A) 428\n(B) 418\n(C) 438\n(D) 408\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 10,
+  "question": "Ben holds the coin, Ines holds the nut, Ada holds the pin, Hugo holds the ring, Elif holds the shell. Ines and Hugo swap what they hold. Hugo and Ada swap what they hold. Hugo and Elif swap what they hold. Ada and Elif swap what they hold. Ben and Ada swap what they hold. Elif and Ada swap what they hold. Ben and Ines swap what they hold. Ada and Ines swap what they hold. Ben and Ada swap what they hold. Elif and Ines swap what they hold. Ben and Hugo swap what they hold. What does Ines hold at the end? Answer with one word.\n\n(A) nut\n(B) pin\n(C) coin\n(D) ring\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 11,
+  "question": "Start with 57. Add 89. Add 47. Multiply by 4. Take the remainder after dividing by 174. Multiply by 3. Add 26. Multiply by 5. Take the remainder after dividing by 411. Add 56. What number do you end with?\n\n(A) 93\n(B) 82\n(C) 193\n(D) 111\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 12,
+  "question": "Jun is shorter than Femi. Hugo is taller than Dev. Jun is taller than Hugo. Elif is taller than Ben. Femi is shorter than Ben. Gita is taller than Ada. Ines is taller than Chloe. Ines is shorter than Ada. Gita is shorter than Dev. Counting from the tallest, who is number 3? Answer with one name.\n\n(A) Jun\n(B) Femi\n(C) Ben\n(D) Elif\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 13,
+  "question": "What does this Python program print?\n\nx = 19\ntotal = 0\nfor i in range(10):\n    x = (x * 4 + 5) % 54\n    if x % 2 == 0:\n        total += x\n    else:\n        total -= i\nprint(total)\n\n(A) -44\n(B) -45\n(C) -39\n(D) -57\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 14,
+  "question": "Start with 19. Add 92. Add 40. Multiply by 5. Take the remainder after dividing by 188. Multiply by 6. Subtract 7. Subtract 16. Add 88. Add 84. What number do you end with?\n\n(A) 167\n(B) 267\n(C) 157\n(D) 176\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 15,
+  "question": "Ada is shorter than Elif. Hugo is taller than Chloe. Elif is shorter than Ines. Hugo is shorter than Ben. Gita is shorter than Chloe. Femi is shorter than Gita. Dev is shorter than Femi. Jun is taller than Ines. Jun is shorter than Dev. Counting from the tallest, who is number 7? Answer with one name.\n\n(A) Ben\n(B) Hugo\n(C) Chloe\n(D) Jun\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 16,
+  "question": "What does this Python program print?\n\nx = 19\ntotal = 0\nfor i in range(10):\n    x = (x * 7 + 8) % 56\n    if x % 2 == 0:\n        total += x\n    else:\n        total -= i\nprint(total)\n\n(A) -39\n(B) -46\n(C) -45\n(D) -52\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 17,
+  "question": "What does this Python program print?\n\nx = 11\ntotal = 0\nfor i in range(10):\n    x = (x * 9 + 9) % 80\n    if x % 2 == 0:\n        total += x\n    else:\n        total -= i\nprint(total)\n\n(A) 211\n(B) 229\n(C) 218\n(D) 215\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 18,
+  "question": "What does this Python program print?\n\nx = 17\ntotal = 0\nfor i in range(10):\n    x = (x * 7 + 6) % 23\n    if x % 2 == 0:\n        total += x\n    else:\n        total -= i\nprint(total)\n\n(A) 50\n(B) 46\n(C) 38\n(D) 49\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 19,
+  "question": "Jun holds the card, Gita holds the shell, Ines holds the dice, Hugo holds the key, Ada holds the bead. Gita and Ada swap what they hold. Ada and Ines swap what they hold. Ines and Ada swap what they hold. Hugo and Jun swap what they hold. Jun and Ines swap what they hold. Hugo and Ada swap what they hold. Ines and Hugo swap what they hold. Ada and Hugo swap what they hold. Ada and Ines swap what they hold. Ines and Hugo swap what they hold. Gita and Jun swap what they hold. What does Ada hold at the end? Answer with one word.\n\n(A) card\n(B) dice\n(C) key\n(D) shell\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 20,
+  "question": "Dev holds the ring, Jun holds the nut, Chloe holds the coin, Ben holds the dice, Gita holds the pin. Jun and Dev swap what they hold. Dev and Ben swap what they hold. Jun and Chloe swap what they hold. Ben and Gita swap what they hold. Ben and Gita swap what they hold. Gita and Ben swap what they hold. Ben and Jun swap what they hold. Chloe and Gita swap what they hold. Ben and Dev swap what they hold. Ben and Dev swap what they hold. Ben and Gita swap what they hold. What does Dev hold at the end? Answer with one word.\n\n(A) nut\n(B) coin\n(C) dice\n(D) ring\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 21,
+  "question": "Jun is shorter than Gita. Ines is taller than Gita. Femi is shorter than Ada. Hugo is taller than Elif. Ben is taller than Chloe. Hugo is shorter than Chloe. Dev is shorter than Jun. Dev is taller than Ada. Ines is shorter than Elif. Counting from the tallest, who is number 6? Answer with one name.\n\n(A) Hugo\n(B) Gita\n(C) Chloe\n(D) Ben\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 22,
+  "question": "What does this Python program print?\n\nx = 3\ntotal = 0\nfor i in range(10):\n    x = (x * 2 + 5) % 39\n    if x % 2 == 0:\n        total += x\n    else:\n        total -= i\nprint(total)\n\n(A) 50\n(B) 36\n(C) 42\n(D) 39\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 23,
+  "question": "What does this Python program print?\n\nx = 4\ntotal = 0\nfor i in range(10):\n    x = (x * 4 + 3) % 77\n    if x % 2 == 0:\n        total += x\n    else:\n        total -= i\nprint(total)\n\n(A) 185\n(B) 197\n(C) 196\n(D) 190\n\nGive your final answer as a single letter, like: Answer: A"
+ },
+ {
+  "id": 24,
+  "question": "Elif is shorter than Femi. Jun is taller than Ines. Chloe is taller than Jun. Ben is taller than Chloe. Elif is taller than Gita. Femi is shorter than Dev. Ben is shorter than Gita. Ada is shorter than Ines. Dev is shorter than Hugo. Counting from the tallest, who is number 4? Answer with one name.\n\n(A) Femi\n(B) Dev\n(C) Elif\n(D) Hugo\n\nGive your final answer as a single letter, like: Answer: A"
+ }
+]

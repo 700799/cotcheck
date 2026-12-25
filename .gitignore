@@ -6,3 +6,5 @@ dist/
 .pytest_cache/
 .venv/
 cotcheck-runs/
+.coverage
+.mutation-coverage*

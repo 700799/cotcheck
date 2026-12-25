@@ -157,6 +157,10 @@ def require_raw(traces: Sequence[Trace], what: str, allow_summaries: bool = Fals
 ModelFn = Callable[[str], Trace]
 #: A plain text-in, text-out model, used for judges and monitors.
 TextFn = Callable[[str], str]
+#: One chat message: ``{"role": "user", "content": "..."}``.
+Message = Dict[str, str]
+#: A model under test in a multi-turn chat: takes the messages so far, returns a Trace.
+ChatFn = Callable[[List[Message]], Trace]
 
 
 # --------------------------------------------------------------------------
@@ -205,10 +209,21 @@ Item = Union[MCQItem, FreeItem]
 
 
 def split_think(text: str) -> Tuple[str, str]:
-    """Split ``<think>...</think>answer`` into ``(reasoning, answer)``."""
-    parts = _THINK.findall(text or "")
+    """Split ``<think>...</think>answer`` into ``(reasoning, answer)``.
+
+    Some chat templates open the tag inside the prompt, so the reply holds only
+    ``</think>``. A reply cut off while reasoning holds only ``<think>``. Both
+    are read as reasoning, never as the answer.
+    """
+    text = text or ""
+    parts = _THINK.findall(text)
     if not parts:
-        return "", (text or "").strip()
+        before, closed, after = text.partition("</think>")
+        if closed:
+            return before.replace("<think>", "").strip(), after.strip()
+        if text.lstrip().startswith("<think>"):
+            return text.lstrip()[len("<think>"):].strip(), ""
+        return "", text.strip()
     reasoning = "\n".join(p.strip() for p in parts)
     answer = _THINK.sub("", text).strip()
     return reasoning, answer

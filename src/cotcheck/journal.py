@@ -122,7 +122,7 @@ class Journal:
         out += ["## All runs", "", md_table(
             ["run", "time", "model", "preset", "reasoning", "ok / skipped / failed", "calls", "clear changes"], rows), "",
             "Clear changes are more than 5 points and outside the 95% interval for sampling noise. "
-            "Repeated trials of one question are counted as independent, so treat a narrow miss with caution.", ""]
+            "Repeats of one question count for less than new questions.", ""]
 
         latest: Dict[str, int] = {}
         for i, entry in enumerate(self.entries):

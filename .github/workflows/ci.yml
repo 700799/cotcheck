@@ -24,4 +24,23 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Test
-        run: pytest -q
+        # tests/conftest.py fails this step if any test was skipped, apart from the live one
+        run: |
+          coverage run --source=src/cotcheck -m pytest -q
+          coverage report --fail-under=90
+
+  would-the-tests-notice:
+    # Plants small bugs in the lines this pull request changes. If too few are
+    # noticed, some number is not being checked.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,inspect]"
+      - run: python tools/mutation_check.py --changed "origin/${{ github.base_ref }}" --min 80

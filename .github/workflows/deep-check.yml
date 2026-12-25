@@ -1,0 +1,31 @@
+name: deep check
+
+# Slow checks: known-truth tables, then planted bugs in every module.
+# Runs each Monday, and on demand from the Actions tab. It never publishes.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  known-truth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python tools/validation.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  planted-bugs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,inspect]"
+      - run: python tools/mutation_check.py --min 80

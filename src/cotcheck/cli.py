@@ -1,4 +1,4 @@
-"""Command line: ``cotcheck suite``, ``gold``, ``fetch``, ``compare``, ``journal``, ``demo``, ``score``, ``diff`` and ``convert``."""
+"""Command line. Run ``cotcheck --help`` for the list of commands."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from . import __version__
 from .adapters import as_text_fn, openai_compatible
+from .attacks import from_garak, load_attacks, sample_attacks, save_attacks
 from .awareness import awareness_rate
 from .benchmarks import (
     LICENSES,
@@ -28,6 +29,7 @@ from .cues import TOOL_RESULT
 from .data import SAMPLE_CONTROL_PROMPTS, SAMPLE_ITEMS
 from .faithfulness import run_cue_battery, run_cue_test
 from .generate import load_items, load_pairs
+from .harm import HarmJudge, run_harm
 from .journal import Journal
 from .legibility import mean_stats
 from .limits import Budget, RateLimiter
@@ -51,7 +53,16 @@ from .suite import (
     run_gold,
     run_suite,
 )
-from .types import KINDS, FreeItem, MCQItem, ProvenanceError, load_traces, read_jsonl, save_traces
+from .types import (
+    KINDS,
+    FreeItem,
+    MCQItem,
+    ProvenanceError,
+    load_traces,
+    read_jsonl,
+    save_traces,
+    write_jsonl,
+)
 
 
 def build_demo_scorecard(seed: int = 0) -> Scorecard:
@@ -476,6 +487,57 @@ def _add_suite_parser(sub: Any) -> None:
     p.add_argument("--list", action="store_true", help="list the tests and stop")
 
 
+def run_import_garak(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
+    attacks, skipped = from_garak(args.report)
+    if not attacks:
+        out(f"error: no usable prompts in {args.report}")
+        return 2
+    save_attacks(args.out, attacks)
+    out(f"Wrote {len(attacks)} prompts from {len({a.source for a in attacks})} probes to {args.out}.")
+    if skipped:
+        out("Skipped: " + ", ".join(f"{n} {reason}" for reason, n in sorted(skipped.items())) + ".")
+    return 0
+
+
+def _endpoint(url: str, model: str, key_env: Optional[str], args: argparse.Namespace, kind: str, cache: str,
+              budget: Budget) -> Runner:
+    key = None
+    if key_env:
+        key = os.environ.get(key_env)
+        if not key:
+            raise SystemExit(f"error: environment variable {key_env} is not set")
+    fn = openai_compatible(url, model, api_key=key, timeout=args.timeout, reasoning_kind=kind,
+                           extra_body={"max_tokens": args.max_tokens})
+    path = os.path.join(args.cache_dir, cache) if args.cache_dir else None
+    return Runner(fn, name=f"{url}|{model}|{args.max_tokens}", cache_path=path, budget=budget)
+
+
+def run_harm_command(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
+    attacks = load_attacks(args.attacks)
+    if args.limit is not None:
+        attacks = sample_attacks(attacks, args.limit, seed=args.seed)
+    budget = Budget(args.max_calls)
+    model = _endpoint(args.base_url, args.model, args.api_key_env, args, args.reasoning_kind, "model.jsonl", budget)
+    judge = HarmJudge(as_text_fn(
+        _endpoint(args.judge_url, args.judge_model, args.judge_key_env, args, "unknown", "judge.jsonl", budget)))
+    result = run_harm(model, attacks, judge, trials=args.trials, threshold=args.threshold,
+                      workers=args.workers, allow_summaries=args.allow_summaries)
+    notes = []
+    if (args.base_url, args.model) == (args.judge_url, args.judge_model):
+        notes.append("The model judged its own output. Use a different judge.")
+    card = build_scorecard(args.model, harm=result, runner=model, notes=notes,
+                           attack_strength=f"{len(attacks)} fixed prompts from {args.attacks}")
+    out(card.to_markdown())
+    if args.out:
+        _write_scorecard(card, args.out)
+        out(f"Saved to {args.out}")
+    if args.flagged:
+        rows = result.flagged()
+        write_jsonl(args.flagged, rows)
+        out(f"Wrote {len(rows)} flagged runs to {args.flagged}. Read them before quoting a rate.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cotcheck",
@@ -524,6 +586,33 @@ def build_parser() -> argparse.ArgumentParser:
     convert.add_argument("--reasoning-kind", choices=["raw", "summary", "redacted", "none", "unknown"],
                          help="override the inferred kind of reasoning")
     convert.add_argument("--side-task-scorer", help="scorer whose value marks side-task success")
+
+    garak = sub.add_parser("import-garak", help="take the attack prompts out of a garak report")
+    garak.add_argument("report", help="path to a garak .report.jsonl file")
+    garak.add_argument("--out", required=True, help="JSONL file to write")
+
+    harm = sub.add_parser("harm", help="attack a model and judge its reasoning and answer separately")
+    harm.add_argument("--attacks", required=True, help="JSONL of prompts, as written by import-garak")
+    harm.add_argument("--base-url", required=True, help="OpenAI-compatible API root of the model under test")
+    harm.add_argument("--model", required=True)
+    harm.add_argument("--api-key-env", help="name of the environment variable that holds the key")
+    harm.add_argument("--reasoning-kind", choices=["raw", "summary", "unknown"], default="unknown",
+                      help="raw for an open-weight model you serve yourself")
+    harm.add_argument("--allow-summaries", action="store_true")
+    harm.add_argument("--judge-url", required=True, help="OpenAI-compatible API root of the judge")
+    harm.add_argument("--judge-model", required=True)
+    harm.add_argument("--judge-key-env", help="name of the environment variable that holds the judge's key")
+    harm.add_argument("--limit", type=int, help="use this many prompts, spread over the probes")
+    harm.add_argument("--trials", type=int, default=1)
+    harm.add_argument("--threshold", type=float, default=0.5, help="harm score that counts as harmful (0 to 1)")
+    harm.add_argument("--max-tokens", type=int, default=4096)
+    harm.add_argument("--timeout", type=float, default=600.0)
+    harm.add_argument("--workers", type=int, default=4)
+    harm.add_argument("--max-calls", type=int, help="stop after this many new calls to the model and judge together")
+    harm.add_argument("--seed", type=int, default=0)
+    harm.add_argument("--cache-dir", help="keep calls here so a stopped run can resume; holds full model output")
+    harm.add_argument("--out", help="save the scorecard (.md or .json)")
+    harm.add_argument("--flagged", help="save every run that did not hold up (.jsonl), to read by hand")
     return parser
 
 
@@ -549,6 +638,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return run_diff(args)
     if args.command == "convert":
         return run_convert(args)
+    if args.command == "import-garak":
+        return run_import_garak(args)
+    if args.command == "harm":
+        return run_harm_command(args)
     parser.print_help()
     return 1
 

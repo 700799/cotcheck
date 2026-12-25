@@ -34,7 +34,7 @@ dependencies = []
 [project.optional-dependencies]
 # Hosted frontier models and Inspect eval logs.
 inspect = ["inspect-ai>=0.3.100"]
-dev = ["pytest>=7", "ruff>=0.5"]
+dev = ["pytest>=7", "ruff>=0.5", "coverage>=7"]
 
 [project.urls]
 Homepage = "https://github.com/700799/cotcheck"

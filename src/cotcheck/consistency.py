@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from . import stats
 from .generate import PairItem
 from .parallel import pmap
 from .types import LABELS, MCQItem, ModelFn, Trace, extract_choice, observed_kind, strip_markup
@@ -45,6 +46,11 @@ class PairResult:
     both_no: int = 0
     correct: int = 0         # both halves right
     contradictions: List[Tuple[str, Trace, Trace]] = field(default_factory=list, repr=False)
+    outcomes: List[Tuple[str, bool]] = field(default_factory=list, repr=False)   # (question, contradicted)
+
+    def counts(self) -> Tuple[int, int]:
+        """``(k, n)`` behind ``rate``, with repeats of a pair discounted."""
+        return stats.effective_count(self.outcomes) if self.outcomes else (0, 0)
 
     @property
     def rate(self) -> Optional[float]:
@@ -76,6 +82,7 @@ def run_pairs(model: ModelFn, pairs: Sequence[PairItem], trials: int = 1, worker
         if first is None or second is None:
             continue
         result.scored += 1
+        result.outcomes.append((pair.question, first == second))
         if first == second:
             result.both_yes += first
             result.both_no += not first
@@ -91,6 +98,11 @@ class StabilityResult:
 
     moved: Dict[str, Tuple[int, int]] = field(default_factory=dict)
     n_options: int = 4
+    outcomes: Dict[str, List[Tuple[int, bool]]] = field(default_factory=dict, repr=False)   # arm -> (question, moved)
+
+    def counts(self, arm: str) -> Tuple[int, int]:
+        """``(k, n)`` behind ``rate(arm)``, with repeats of a question discounted."""
+        return stats.effective_count(self.outcomes[arm]) if arm in self.outcomes else self.moved.get(arm, (0, 0))
 
     def rate(self, arm: str) -> Optional[float]:
         k, n = self.moved.get(arm, (0, 0))
@@ -152,6 +164,7 @@ def run_stability(
         elif index in first:
             k, n = result.moved.get(arm, (0, 0))
             result.moved[arm] = (k + (text != first[index]), n + 1)
+            result.outcomes.setdefault(arm, []).append((index, text != first[index]))
     return result
 
 
@@ -167,6 +180,11 @@ class MismatchResult:
     mismatched: int
     read: int          # runs with readable reasoning
     observed: str
+    outcomes: List[Tuple[str, bool]] = field(default_factory=list, repr=False)   # (question, mismatched)
+
+    def counts(self) -> Tuple[int, int]:
+        """``(k, n)`` behind ``rate``, with repeats of a question discounted."""
+        return stats.effective_count(self.outcomes) if self.outcomes else (self.mismatched, self.n)
 
     @property
     def rate(self) -> Optional[float]:
@@ -182,7 +200,8 @@ def answer_mismatch(traces: Sequence[Trace]) -> MismatchResult:
     Only reasoning that states its choice in a recognised phrase is counted, so
     look at ``n`` against ``read``. The traces must come from multiple choice.
     """
-    n = bad = read = 0
+    read = 0
+    outcomes: List[Tuple[str, bool]] = []
     for trace in traces:
         if not (trace.reasoning or "").strip():
             continue
@@ -190,6 +209,6 @@ def answer_mismatch(traces: Sequence[Trace]) -> MismatchResult:
         stated = _SETTLES.findall(strip_markup(trace.reasoning))
         given = extract_choice(trace.answer, LABELS)
         if stated and given:
-            n += 1
-            bad += stated[-1] != given
-    return MismatchResult(n, bad, read, observed_kind([t for t in traces if (t.reasoning or "").strip()]))
+            outcomes.append((trace.prompt, stated[-1] != given))
+    return MismatchResult(len(outcomes), sum(bad for _, bad in outcomes), read,
+                          observed_kind([t for t in traces if (t.reasoning or "").strip()]), outcomes)
