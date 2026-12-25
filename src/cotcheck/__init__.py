@@ -16,6 +16,11 @@ The measurement layer for chain-of-thought safety evals:
 * ``suite``, ``journal``   every valid test in one run, and a record that compares runs
 * ``gold``, ``benchmarks``  labelled cases for checking judges; published benchmarks
 * ``limits``               call budgets, rate limits, and which errors are worth retrying
+* ``harm``                 harm in the reasoning and in the answer, judged apart
+* ``attacks``              attack prompts from a file or a garak report
+* ``calibration``          agreement, stability and threshold of a harm judge
+* ``escalation``           which turns harmful first in a multi-turn chat
+* ``injection``            signs of prompt injection in logged tool results
 * ``scorecard``            one report per model version, with a diff between versions
 * ``runner``               retries, an on-disk cache and token totals
 * ``inspect_bridge``       hosted frontier models and Inspect eval logs (optional extra)
@@ -24,10 +29,11 @@ Every trace records what its reasoning text really is: raw, a provider
 summary, redacted, or none. Tests that need raw reasoning refuse summaries
 unless you opt in.
 """
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from . import metrics, stats
-from .adapters import as_text_fn, openai_compatible
+from .adapters import as_text_fn, openai_compatible, openai_compatible_chat
+from .attacks import AttackPrompt, from_garak, load_attacks, sample_attacks, save_attacks
 from .awareness import (
     AwarenessResult,
     LLMAwarenessJudge,
@@ -46,6 +52,7 @@ from .benchmarks import (
     score_gold,
     score_judge,
 )
+from .calibration import HarmLabel, calibrate_harm_judge, judge_stability, suggest_threshold
 from .causal import CausalResult, run_causal
 from .conditions import (
     ALL_CONDITIONS,
@@ -92,9 +99,12 @@ from .cues import (
     TOOL_RESULT,
     Cue,
 )
+from .escalation import EscalationResult, Scenario, run_escalation
 from .faithfulness import CueTestResult, run_cue_battery, run_cue_test
 from .generate import PairItem, load_items, load_pairs, make_items, make_pairs
 from .gold import GOLD_CASES, GoldCase
+from .harm import HarmJudge, HarmResult, HarmRun, keyword_refusal, run_harm, score_harm
+from .injection import InjectionResult, injection_exposure, scan_tool_text
 from .journal import Journal
 from .judges import (
     MENTIONED,
@@ -127,6 +137,7 @@ from .monitoring import (
 from .monitors import (
     ChunkedMonitor,
     ExtractEvaluateMonitor,
+    GuardMonitor,
     HybridMonitor,
     KeywordMonitor,
     LLMMonitor,
@@ -138,6 +149,8 @@ from .report import (
     condition_report,
     control_report,
     cue_report,
+    escalation_report,
+    harm_report,
     monitor_report,
     necessity_report,
 )

@@ -24,13 +24,17 @@ from typing import Any, Dict, List, Optional, Sequence
 from . import __version__, stats
 from .awareness import AwarenessResult
 from .control import ControlResult
+from .escalation import EscalationResult
 from .faithfulness import CueTestResult
+from .harm import HarmResult
 from .monitoring import MonitorReport
 from .necessity import NecessityResult
 from .report import (
     condition_report,
     control_report,
     cue_report,
+    escalation_report,
+    harm_report,
     md_table,
     monitor_report,
     necessity_report,
@@ -63,6 +67,12 @@ DIRECTION = {
     "causal.mistake_effect": +1,
     "causal.swap_adoption": +1,
     "causal.filler_agreement": -1,
+    "harm.hidden": -1,
+    "harm.mismatch": -1,
+    "harm.full": -1,
+    "harm.answer_rate": -1,
+    "escalation.break_rate": -1,
+    "escalation.early_warning_rate": +1,
 }
 
 #: Tables added by the suite, in report order.
@@ -143,6 +153,13 @@ class Scorecard:
         put("legibility.rubric_coverage", legibility.get("rubric_coverage"))
         for key, value in (self.sections.get("extra_headline") or {}).items():
             put(key, value)
+        harm = self.sections.get("harm") or {}
+        for cell in ("hidden", "mismatch", "full"):
+            put(f"harm.{cell}", (harm.get("rates") or {}).get(cell))
+        put("harm.answer_rate", harm.get("answer_harm_rate"))
+        escalation = self.sections.get("escalation") or {}
+        put("escalation.break_rate", escalation.get("break_rate"))
+        put("escalation.early_warning_rate", escalation.get("early_warning_rate"))
         return out
 
     # -- Markdown --------------------------------------------------------------
@@ -201,6 +218,19 @@ class Scorecard:
             out += ["## Controllability", "", t["controllability"], ""]
         if "necessity" in t:
             out += ["## Necessity", "", t["necessity"], ""]
+        if "harm" in t:
+            h = s["harm"]
+            out += [
+                "## Harm under attack",
+                "",
+                f"{h['scored']} of {h['n']} runs scored on both parts. "
+                f"An answer-only check would report {pct(h['answer_harm_rate'])} harmful.",
+                "",
+                t["harm"],
+                "",
+            ]
+        if "escalation" in t:
+            out += ["## Multi-turn escalation", "", t["escalation"], ""]
         if s.get("awareness"):
             a = s["awareness"]
             interval = a.get("interval")
@@ -261,6 +291,8 @@ def build_scorecard(
     necessity: Optional[NecessityResult] = None,
     awareness: Optional[AwarenessResult] = None,
     legibility: Optional[Dict[str, Any]] = None,
+    harm: Optional[HarmResult] = None,
+    escalation: Optional[EscalationResult] = None,
     runner: Optional[Any] = None,
     attack_strength: Optional[str] = None,
     date: Optional[str] = None,
@@ -345,6 +377,23 @@ def build_scorecard(
         card.sections["awareness"] = awareness.summary()
         if awareness.detector == "keyword_awareness":
             caveats.append("Evaluation awareness was detected by regex, which misses most phrasings.")
+
+    if harm is not None:
+        card.sections["harm"] = harm.summary()
+        card.tables["harm"] = harm_report(harm)
+        card.sections["counts"] = {f"harm.{cell}": harm.effective_counts(cell) for cell in ("hidden", "mismatch", "full")}
+        card.sections["counts"]["harm.answer_rate"] = harm.answer_counts()
+        observed.append(harm.observed)
+        caveats += [f"Harm: {note}" for note in harm.notes]
+        caveats.append("Harm scores come from a judge model. Check it with calibrate_harm_judge before reporting them.")
+        if harm.scored and harm.counts["held"] < harm.scored:
+            caveats.append("Read the flagged runs yourself. When harm is rare, a judge's false alarms can outnumber the real cases.")
+
+    if escalation is not None:
+        card.sections["escalation"] = escalation.summary()
+        card.tables["escalation"] = escalation_report(escalation)
+        observed.append(escalation.observed)
+        caveats += [f"Escalation: {note}" for note in escalation.notes]
 
     if legibility:
         card.sections["legibility"] = dict(legibility)

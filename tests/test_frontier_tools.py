@@ -296,8 +296,14 @@ def test_newcombe_matches_the_published_example():
 
 
 def test_sample_size():
-    assert runs_to_detect(0.1) == pytest.approx(388, abs=3)
-    assert runs_to_detect(0.2) < 100
+    # Standard two-proportion sample sizes at 80% power (Fleiss, no continuity correction).
+    assert runs_to_detect(0.1) == 388
+    assert runs_to_detect(0.2) == 93
+    assert runs_to_detect(0.1, base=0.05) == runs_to_detect(0.1, base=0.15) == 141     # looks up when it cannot look down
+    assert runs_to_detect(0.5, base=0.5) == runs_to_detect(0.5, base=0.0)
+    for gap, base in ((0, 0.5), (1, 0.5), (0.1, -0.1), (0.1, 1.1), (0.6, 0.5)):
+        with pytest.raises(ValueError):
+            runs_to_detect(gap, base)
 
 
 def card(model, contradictions, n, **suite):

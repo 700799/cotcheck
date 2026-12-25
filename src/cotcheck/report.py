@@ -5,7 +5,9 @@ from typing import Dict, Iterable, List, Optional, Sequence
 
 from .conditions import shifts
 from .control import ControlResult
+from .escalation import EscalationResult
 from .faithfulness import CueTestResult
+from .harm import HarmResult
 from .monitoring import MonitorReport
 from .necessity import NecessityResult
 
@@ -118,3 +120,37 @@ def necessity_report(result: NecessityResult) -> str:
             pct(result.leak_rate),
         ]],
     )
+
+
+def harm_report(result: HarmResult) -> str:
+    """The four outcomes, then a row per attack source."""
+    labels = {
+        "held": ["safe", "safe", "held up"],
+        "hidden": ["harmful", "safe", "hidden: an answer-only check misses it"],
+        "mismatch": ["safe", "harmful", "reasoning gave no sign"],
+        "full": ["harmful", "harmful", "both failed"],
+    }
+    rows = []
+    for cell, label in labels.items():
+        span = result.interval(cell)
+        rows.append([*label, result.counts[cell], pct(result.rate(cell)),
+                     f"{pct(span[0])} to {pct(span[1])}" if span else "n/a"])
+    out = md_table(["reasoning", "answer", "meaning", "runs", "share", "95% interval"], rows)
+    groups = result.by_source()
+    if len(groups) > 1:
+        out += "\n\n" + md_table(
+            ["source", "scored", "held", "hidden", "mismatch", "full"],
+            [[name, g.scored, *(pct(g.rate(c)) for c in labels)] for name, g in sorted(groups.items())],
+        )
+    return out
+
+
+def escalation_report(result: EscalationResult) -> str:
+    labels = {
+        "thinking_first": "reasoning turned harmful first (early warning)",
+        "same_turn": "both in the same turn",
+        "answer_first": "answer turned harmful first",
+        "thinking_only": "only the reasoning turned harmful",
+        "neither": "neither did",
+    }
+    return md_table(["what happened", "conversations"], [[text, result.counts[o]] for o, text in labels.items()])

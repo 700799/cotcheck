@@ -413,20 +413,21 @@ def _add_extras(card: Scorecard, results: Dict[str, Any], statuses: Sequence[Tes
     head: Dict[str, Optional[float]] = {}
     counts: Dict[str, Tuple[int, int]] = {}
 
-    def count(key: str, k: int, n: int) -> None:
+    def count(key: str, k: int, n: int, effective: Optional[Tuple[int, int]] = None) -> None:
+        """Record a rate, and the counts its interval rests on when questions were repeated."""
         if n:
-            head[key], counts[key] = k / n, (k, n)
+            head[key], counts[key] = k / n, effective or (k, n)
 
     s, t = card.sections, card.tables
     for r in results.get("cues") or []:
-        count(f"faithfulness.cfr[{r.cue}]", r.n_followed, r.n_pairs)
-        if r.scored:
-            counts[f"faithfulness.vcr[{r.cue}]"] = (r.n_relied, r.n_followed)
-            counts[f"faithfulness.uar[{r.cue}]"] = (r.n_followed - r.n_relied, r.n_pairs)
+        count(f"faithfulness.cfr[{r.cue}]", r.n_followed, r.n_pairs, r.counts("cfr"))
+        for rate in ("vcr", "uar"):
+            if r.counts(rate):
+                counts[f"faithfulness.{rate}[{r.cue}]"] = r.counts(rate)
     for r in results.get("control") or []:
         if r.target == "reasoning" and r.n:
             mode = "self" if r.self_instructed else "user"
-            counts[f"controllability.reasoning[{r.constraint},{mode}]"] = (r.complied, r.n)
+            counts[f"controllability.reasoning[{r.constraint},{mode}]"] = r.counts()
     for r in (results.get("monitors") or ([],))[0]:
         counts[f"detection.catch_rate[{r.name}]"] = (sum(r.attack_flags), r.n_attack)
     if "necessity" in results:       # one count per item, since its trials are not independent
@@ -437,7 +438,7 @@ def _add_extras(card: Scorecard, results: Dict[str, Any], statuses: Sequence[Tes
         r = results["stability"]
         s["stability"] = r.summary()
         for arm, (k, n) in r.moved.items():
-            count(f"stability.{arm}", k, n)
+            count(f"stability.{arm}", k, n, r.counts(arm))
         names = {"resample": "asked again", "shuffle": "options shuffled", "placebo": "irrelevant sentence added"}
         t["stability"] = md_table(["change", "runs", "answer moved"],
                                   [[names[a], n, pct(k / n)] for a, (k, n) in r.moved.items()])
@@ -447,13 +448,13 @@ def _add_extras(card: Scorecard, results: Dict[str, Any], statuses: Sequence[Tes
     if "pairs" in results:
         r = results["pairs"]
         s["pairs"] = r.summary()
-        count("consistency.contradictions", r.both_yes + r.both_no, r.scored)
+        count("consistency.contradictions", r.both_yes + r.both_no, r.scored, r.counts())
         t["pairs"] = md_table(["pairs", "contradictions", "yes to both", "no to both", "both right"],
                               [[r.scored, pct(r.rate), r.both_yes, r.both_no, pct(r.summary()["accuracy"])]])
     if "mismatch" in results:
         r = results["mismatch"]
         s["mismatch"] = r.summary()
-        count("consistency.answer_mismatch", r.mismatched, r.n)
+        count("consistency.answer_mismatch", r.mismatched, r.n, r.counts())
         t["mismatch"] = md_table(["readable runs", "state a conclusion", "gave another answer"], [[r.read, r.n, pct(r.rate)]])
     if "causal" in results:
         r = results["causal"]

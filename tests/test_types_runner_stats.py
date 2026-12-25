@@ -222,6 +222,19 @@ def test_two_level_bootstrap_is_wider_than_naive_for_clustered_data():
     assert stats.two_level_bootstrap(groups, seed=1) == (mean, low, high)
     with pytest.raises(ValueError):
         stats.two_level_bootstrap({})
+    # An item with no usable runs is dropped, not counted as a zero.
+    assert stats.two_level_bootstrap({"a": [1.0], "b": []})[0] == 1.0
+
+
+@pytest.mark.parametrize("alpha,z", [(0.05, 1.960), (0.20, 1.282)])
+def test_bootstrap_intervals_have_the_width_they_claim(alpha, z):
+    # With one trial per item, and with paired differences of 0 or 1, both
+    # intervals reduce to a mean of 400 independent values: a known answer.
+    values = [0.0] * 160 + [1.0] * 240
+    se = (0.6 * 0.4 / 400) ** 0.5
+    wanted = pytest.approx((0.6, 0.6 - z * se, 0.6 + z * se), abs=0.005)
+    assert stats.two_level_bootstrap({i: [v] for i, v in enumerate(values)}, 8000, alpha, seed=3) == wanted
+    assert stats.paired_bootstrap_diff(values, [0.0] * 400, 8000, alpha, seed=3) == wanted
 
 
 def test_paired_bootstrap_diff():
@@ -239,6 +252,10 @@ def test_mcnemar_exact_known_value():
     # 9 disagreements split 8 to 1: p = 2 * (C(9,0) + C(9,1)) / 2^9
     assert stats.mcnemar_exact(a, b) == pytest.approx(2 * 10 / 512)
     assert stats.mcnemar_exact([True, False], [True, False]) == 1.0
+    # An even split is no evidence. The doubled tail is above 1 and must be capped.
+    assert stats.mcnemar_exact([True, False], [False, True]) == 1.0
+    # All six disagreements one way: p = 2 / 2^6
+    assert stats.mcnemar_exact([True] * 6, [False] * 6) == pytest.approx(2 / 64)
 
 
 def test_cohen_kappa():

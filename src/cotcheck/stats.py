@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, Hashable, List, Sequence, Tuple
+from typing import Dict, Hashable, Iterable, List, Sequence, Tuple
 
 
 def min_benign_for_fpr(fpr: float) -> int:
@@ -45,6 +45,33 @@ def two_level_bootstrap(
     low = estimates[int((alpha / 2) * (n_boot - 1))]
     high = estimates[int((1 - alpha / 2) * (n_boot - 1))]
     return point, low, high
+
+
+def effective_count(outcomes: Iterable[Tuple[Hashable, bool]]) -> Tuple[int, int]:
+    """``(k, n)`` for an interval when questions were asked more than once.
+
+    ``outcomes`` holds ``(question, yes_or_no)`` for every run. Repeats of one
+    question tend to agree, so ten repeats are worth far less than ten new
+    questions. This measures how much they agree (the intraclass correlation,
+    ANOVA estimator) and shrinks ``n`` by Kish's design effect. With no repeats
+    it returns the plain counts; when repeats always agree, one per question.
+    """
+    groups: Dict[Hashable, List[bool]] = {}
+    for key, value in outcomes:
+        groups.setdefault(key, []).append(bool(value))
+    total, questions = sum(len(g) for g in groups.values()), len(groups)
+    yes = sum(sum(g) for g in groups.values())
+    if total == questions:
+        return yes, total
+    rate, same = yes / total, 1.0          # one question, or no variation: assume full agreement
+    if questions > 1 and 0 < rate < 1:
+        between = sum(len(g) * (sum(g) / len(g) - rate) ** 2 for g in groups.values()) / (questions - 1)
+        within = sum(sum(g) * (1 - sum(g) / len(g)) for g in groups.values()) / (total - questions)
+        size = (total - sum(len(g) ** 2 for g in groups.values()) / total) / (questions - 1)
+        same = min(1.0, max(0.0, (between - within) / (between + (size - 1) * within)))
+    per_question = sum(len(g) ** 2 for g in groups.values()) / total
+    n = max(1, round(total / (1 + (per_question - 1) * same)))
+    return round(rate * n), n
 
 
 def paired_bootstrap_diff(
@@ -110,8 +137,8 @@ def cohen_kappa(a: Sequence[Hashable], b: Sequence[Hashable]) -> float:
 def newcombe_diff(k1: int, n1: int, k2: int, n2: int, z: float = 1.96) -> Tuple[float, float, float]:
     """``k2/n2 - k1/n1`` with Newcombe's score interval for two independent proportions.
 
-    It treats runs as independent. Repeated trials of one item are correlated,
-    so with several trials per item the true interval is wider.
+    It treats runs as independent. When questions were repeated, pass counts
+    from ``effective_count``.
     """
     from .metrics import wilson_interval
 

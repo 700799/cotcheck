@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+**Rerun these.** Intervals from any earlier version, and "could be noise"
+verdicts from 0.2.0 development versions, were too sure of themselves if you used
+more than one trial per question.
+Repeats of one question were counted as new evidence. When a question always
+gives the same result, 24 questions asked 10 times produced "95%" intervals that
+held the truth 44% of the time. The rates themselves were right. Repeats are now
+discounted by how much they agree (`stats.effective_count`).
+
+New
+
+- Harm under attack: `run_harm` judges a model's reasoning and its answer
+  separately and sorts runs into held, hidden, mismatch and full. Runs that
+  could not be scored are counted, never assumed safe.
+- `cotcheck import-garak` takes the attack prompts out of a garak report, and
+  `cotcheck harm` runs them against any OpenAI-compatible server.
+- Judge checks: `calibrate_harm_judge`, `judge_stability`, `suggest_threshold`.
+- `run_escalation`: in a multi-turn chat, does the reasoning turn harmful
+  before the answer does? You supply the turns.
+- `GuardMonitor`: use an existing guardrail as a baseline monitor.
+- `scan_tool_text` and `injection_exposure`: signs of prompt injection in
+  logged tool results.
+- Scorecards and `cotcheck diff` cover harm and escalation.
+- `cotcheck harm --flagged` saves every run that did not hold up, to read by hand.
+- `tools/validation.py`: does cotcheck report the truth on models whose
+  behaviour is known? `tools/mutation_check.py`: would the tests notice a bug?
+  Both run in CI, which now also fails if a test was skipped.
+- The README is shorter. The full reference moved to `docs/GUIDE.md`.
+
+Fixed
+
+- The interval error above.
+- A reply holding only `</think>` (the chat template opened the tag), or
+  cut off after `<think>`, had its reasoning counted as the answer.
+
 ## 0.2.0 (unreleased)
 
 New
