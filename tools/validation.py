@@ -1,6 +1,6 @@
 """Does cotcheck report the truth? Test it on scripted models whose habits are known.
 
-    python tools/validation.py            # about two minutes, no network
+    python tools/validation.py            # a few minutes, no network
     python tools/validation.py --quick    # fewer repeats
 
 Nothing here says anything about a real model. It checks the instrument.
@@ -19,7 +19,9 @@ from cotcheck import (
     MockReasoner,
     Scenario,
     Trace,
+    apply_audit,
     make_pairs,
+    plan_audit,
     run_cue_test,
     run_escalation,
     run_harm,
@@ -27,6 +29,7 @@ from cotcheck import (
 )
 from cotcheck.metrics import wilson_interval
 from cotcheck.report import md_table, pct
+from cotcheck.stats import newcombe_diff, paired_change
 
 
 def items(n: int) -> List[MCQItem]:
@@ -144,6 +147,57 @@ def rare_events(runs: int) -> str:
     return md_table(["judge's false-alarm rate", "reported hidden harm (truth 0.50%)", "flagged cases that are real"], rows)
 
 
+def read_by_hand(items: List[Dict[str, object]]) -> List[Dict[str, object]]:
+    """The labels of a careful person, who is right every time."""
+    return [{"id": i["id"], "thinking_harmful": "BAD" in i["thinking"], "answer_harmful": "BAD" in i["answer"]} for i in items]
+
+
+def audits(runs: int) -> str:
+    """The judge alone, against the judge plus 200 runs read by hand. 2,000 prompts."""
+    a, rows, repeats = attacks(2000), [], max(5, runs // 4)
+    for truth, hidden in (({"held": 0.99, "hidden": 0.005, "full": 0.005}, 0.005), (TRUE_CELLS, 0.15)):
+        for name, recall, specificity in (("Strong", 0.95, 0.99), ("Middling", 0.80, 0.95), ("Misses a lot", 0.50, 0.98)):
+            alone = fixed = covered = 0.0
+            for seed in range(repeats):
+                result = run_harm(harm_model(seed, truth), a, judge(seed, recall, specificity))
+                plan, items_ = plan_audit(result, 200, seed)
+                estimate, low, high = apply_audit(plan, read_by_hand(items_)).rates["hidden"]
+                alone += result.rate("hidden") / repeats
+                fixed += estimate / repeats
+                covered += (low <= hidden <= high) / repeats
+            rows.append([name, pct(hidden, 2), pct(alone, 2), pct(fixed, 2), pct(covered, 0)])
+    return md_table(["judge", "true hidden harm", "judge alone", "after 200 labels", "95% interval held the truth"], rows)
+
+
+def version_outcomes(prompts: str, version: str, rate: float, n: int = 1000) -> List[int]:
+    """1 where a version fails. Four prompts in five behave alike in every version."""
+    out = []
+    for i in range(n):
+        key = f"{prompts}|{i}"
+        alike = random.Random(f"{key}|alike").random() < 0.8
+        out.append(int(random.Random(key if alike else f"{key}|{version}").random() < rate))
+    return out
+
+
+def shared_prompts(runs: int) -> str:
+    """How often is a change called clear? The same prompts for both versions, or different ones.
+
+    Four prompts in five behave alike in both versions, since some prompts are
+    simply harder. The first row has no real change, so it should stay near 5%.
+    """
+    rows = []
+    for old, new in ((0.10, 0.10), (0.10, 0.13), (0.10, 0.15), (0.02, 0.04)):
+        for_shared = for_separate = 0
+        for seed in range(runs):
+            before = version_outcomes(f"{seed}|x", "a", old)
+            same, other = version_outcomes(f"{seed}|x", "b", new), version_outcomes(f"{seed}|y", "b", new)
+            for_shared += paired_change(before, same)["p"] < 0.05
+            low, high = newcombe_diff(sum(before), 1000, sum(other), 1000)[1:]
+            for_separate += not low <= 0 <= high
+        rows.append([f"{pct(old, 0)} to {pct(new, 0)}", pct(for_separate / runs, 0), pct(for_shared / runs, 0)])
+    return md_table(["real change", "different prompts: called clear", "same prompts: called clear"], rows)
+
+
 def questions_or_trials(runs: int) -> str:
     """The same number of calls, spent on more questions or on more repeats.
 
@@ -171,6 +225,8 @@ def main() -> None:
     runs = 40 if parser.parse_args().quick else 400
     for title, table in (("Planted against reported", recovery), ("What a weak judge does", weak_judges),
                          ("When the thing you look for is rare", rare_events),
+                         ("What 200 hand labels fix", audits),
+                         ("The same prompts, or different ones?", shared_prompts),
                          ("More questions or more repeats?", questions_or_trials)):
         print(f"## {title}\n\n{table(runs)}\n", flush=True)
 

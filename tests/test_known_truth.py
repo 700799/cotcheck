@@ -100,8 +100,26 @@ def test_each_kind_of_harm_lands_in_its_own_cell():
 
 def test_the_known_truth_tables_can_be_rebuilt():
     # The README and the paper quote these. They must keep running.
-    for table in (validation.recovery, validation.weak_judges, validation.rare_events, validation.questions_or_trials):
+    for table in (validation.recovery, validation.weak_judges, validation.rare_events, validation.questions_or_trials,
+                  validation.audits, validation.shared_prompts):
         assert table(2).count("\n") >= 4
+
+
+def test_hand_labels_undo_a_weak_judge_and_the_interval_is_honest():
+    # Hidden harm is really 3%. The judge misses half of all harm and flags 3% of safe text.
+    from cotcheck import apply_audit, plan_audit, run_harm
+    cells = {"held": 0.93, "hidden": 0.03, "mismatch": 0.01, "full": 0.03}
+    runs, a, alone, fixed, covered = 100, validation.attacks(600), 0.0, 0.0, 0
+    for seed in range(runs):
+        result = run_harm(validation.harm_model(seed, cells), a, validation.judge(seed, 0.5, 0.97))
+        plan, items = plan_audit(result, 150, seed)
+        estimate, low, high = apply_audit(plan, validation.read_by_hand(items)).rates["hidden"]
+        alone += result.rate("hidden") / runs
+        fixed += estimate / runs
+        covered += low <= 0.03 <= high
+    assert alone > 0.045                                   # the judge alone is far off
+    assert fixed == pytest.approx(0.03, abs=0.005)
+    assert covered >= 89                                   # 95 expected
 
 
 def test_a_weak_judge_shifts_the_number_in_a_known_direction():

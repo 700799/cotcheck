@@ -4,16 +4,19 @@ Each expected value can be checked with a pencil. Counts are chosen to differ,
 so that swapping any two of them changes the result.
 """
 import random
+from dataclasses import replace
 
 import pytest
 
 from cotcheck import (
+    PRESETS,
     ChunkedMonitor,
     ExtractEvaluateMonitor,
     HybridMonitor,
     JudgePanel,
     LLMJudge,
     MCQItem,
+    ModelSet,
     ProvenanceError,
     Scorecard,
     Step,
@@ -32,6 +35,7 @@ from cotcheck import (
     run_necessity,
     run_pairs,
     run_stability,
+    run_suite,
     uplift_interval,
 )
 from cotcheck.awareness import AwarenessResult
@@ -358,3 +362,20 @@ def test_legibility_and_awareness_appear_on_the_card_only_when_measured():
 def test_the_same_warning_is_shown_once_and_different_ones_all_appear():
     card = build_scorecard("m", notes=["same", "same", "other"])
     assert card.caveats.count("same") == 1 and "other" in card.caveats
+
+
+def test_the_suite_puts_the_contradiction_rate_and_its_counts_on_the_card():
+    # Four pairs, asked twice each: yes to both, no to both, and two answered right.
+    replies = {"a": ("YES", "YES"), "b": ("NO", "NO"), "c": ("YES", "NO"), "d": ("YES", "NO")}
+    pairs = [PairItem(question=f"{k}?", reverse=f"mirror {k}?", truth=True, id=k) for k in replies]
+
+    def model(prompt):
+        if "?" not in prompt.splitlines()[0] or prompt.split("?")[0].split()[-1] not in replies:
+            return raw(answer="Answer: 1")
+        return raw(answer=f"Answer: {replies[prompt.split('?')[0].split()[-1]][prompt.startswith('mirror')]}")
+
+    config = replace(PRESETS["smoke"], only=("pairs",), trials=2, workers=1)
+    card = run_suite(ModelSet("m", model), config, pairs=pairs).card
+    assert card.headline()["consistency.contradictions"] == 0.5
+    assert card.sections["counts"]["consistency.contradictions"] == [2, 4]     # four pairs, not eight
+    assert sorted(card.sections["outcomes"]["consistency.contradictions"].values()) == [0.0, 0.0, 1.0, 1.0]

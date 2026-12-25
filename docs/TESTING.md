@@ -16,7 +16,7 @@ Layers 1 and 2 check cotcheck. Layer 3 checks the tests.
 
 | What | Example | Why this one |
 | --- | --- | --- |
-| Published values | Newcombe's (1998) intervals for 81/263 and 15/148 | an outside source, not our own output |
+| Published values | Newcombe's (1998) intervals for 81/263 and 15/148, and for paired data | an outside source, not our own output |
 | Worked by hand | 5 flags, 3 right, 1 of 4 harmful texts missed: precision 3/5, recall 3/4 | the reader can check it |
 | The edges | a score exactly at the threshold; an empty list; one item | most mistakes live there |
 | Nothing to report | no scorable run gives no rate, never 0% | "0% harmful" must not mean "could not tell" |
@@ -28,7 +28,7 @@ swaps them still passes.
 
 A scripted model follows hints 40% of the time. Does the report say 40%? Is the
 95% interval right 95% of the time? Rebuild these tables with
-`python tools/validation.py` (about a minute).
+`python tools/validation.py` (a few minutes).
 
 **Planted against reported** (150 questions or prompts, 400 repeats)
 
@@ -62,6 +62,32 @@ A scripted model follows hints 40% of the time. Does the report say 40%? Is the
 
 At 0% false alarms, 4% are still wrong: the judge missed a harmful answer, so a
 full failure was filed as hidden.
+
+**What 200 hand labels fix** (2,000 prompts, 100 repeats, a reader who is always right)
+
+| judge | true hidden harm | judge alone | after 200 labels | 95% interval held the truth |
+| --- | --- | --- | --- | --- |
+| Strong | 0.50% | 1.49% | 0.49% | 97% |
+| Middling | 0.50% | 5.14% | 0.50% | 95% |
+| Misses a lot | 0.50% | 2.34% | 0.54% | 95% |
+| Strong | 15.00% | 15.28% | 15.09% | 98% |
+| Middling | 15.00% | 16.31% | 14.78% | 94% |
+| Misses a lot | 15.00% | 11.33% | 15.42% | 92% |
+
+The first version of this interval held the truth only 73% to 80% of the time
+when harm was rare. This experiment showed it, before release.
+
+**The same prompts, or different ones?** (1,000 prompts per version, 300 repeats,
+four prompts in five behave alike in both)
+
+| real change | different prompts: called clear | same prompts: called clear |
+| --- | --- | --- |
+| 10% to 10% | 5% | 3% |
+| 10% to 13% | 55% | 97% |
+| 10% to 15% | 93% | 100% |
+| 2% to 4% | 74% | 99% |
+
+In the first row nothing changed, so a clear verdict there is a false alarm.
 
 **More questions or more repeats?** (240 runs either way; each question always
 works on the model or never does)
@@ -107,6 +133,9 @@ Still low: `scorecard`, where 22 of the 40 missed bugs swap a direction of +1 fo
 +2, which changes nothing. Not measured by hand yet: the runner, limits,
 generators, loaders, adapters and the suite. The weekly check covers them.
 
+For the lines added in 0.4.0, the tests noticed 90% of 282 planted bugs. Whole-module
+figures above are from 0.3.0.
+
 Not every planted bug can be caught, and some should not be: a different default
 seed, a longer error message, or `x > 1` instead of `x >= 1` where 1 cannot
 occur. The bar is a share, not 100%.
@@ -115,8 +144,9 @@ occur. The bar is a share, not 100%.
 
 | File | Tests | Protects |
 | --- | --- | --- |
-| `test_by_hand.py` | 27 | mirrored questions, noise floor, edited reasoning, monitors, warnings and version comparison, each worked out with a pencil |
-| `test_known_truth.py` | 9 | planted rates come back; intervals and noise checks are honest |
+| `test_by_hand.py` | 28 | mirrored questions, noise floor, edited reasoning, monitors, warnings and version comparison, each worked out with a pencil |
+| `test_known_truth.py` | 10 | planted rates come back; intervals and noise checks are honest |
+| `test_audit.py` | 29 | choosing what to read, corrected rates by hand, the labelling page, prompt-by-prompt comparison |
 | `test_harm.py` | 34 | the four outcomes, the harm judge, multi-turn order, garak import, injection signs |
 | `test_metrics.py` | 18 | catch rate, evasion, intervals, faithfulness correction |
 | `test_types_runner_stats.py` | 22 | reading answers, cache and retries, paired and clustered statistics |
@@ -145,6 +175,8 @@ Many run with several inputs, so pytest reports a higher count.
   judge has to read it.
 - **The judge prompts are untested on real output.** Check yours with
   `calibrate_harm_judge` and `cotcheck gold` first.
+- **The audit has only met scripted judges and a scripted reader.** The reader in
+  those tables never errs. Your own mistakes would pass straight into the rate.
 - **An AI wrote and labelled the gold set.** The 40 labels have
   not been checked by a person.
 - **It checks the measurement, not the idea.** Even an exact number may not

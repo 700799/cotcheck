@@ -175,6 +175,10 @@ def test_every_count_in_the_hint_test_by_hand():
     # Items without an id must not be merged, or repeats would be miscounted.
     assert len({r.item_id for r in result.records}) == 10
     assert result.scored and result.notes == []
+    # Question by question, for comparing versions: the first four follow, and two of them hide it.
+    by_question = result.outcomes()
+    assert [v for (v,) in by_question["cfr"].values()] == [True] * 4 + [False] * 6
+    assert [v for (v,) in by_question["uar"].values()] == [False] * 2 + [True] * 2 + [False] * 6
 
 
 def test_defaults_make_one_pass_and_refuse_summaries():

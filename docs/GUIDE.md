@@ -270,6 +270,51 @@ calibrate_harm_judge(judge, labels)        # kappa, precision, recall, for each 
 judge_stability(judge, labels, repeats=3)  # how often the verdict flips
 ```
 
+### Correct the rate with hand labels
+
+A judge's rate is off by its own mistakes, and for rare harm most of what it
+flags can be wrong. An audit fixes the rate instead of only warning about it.
+
+```
+cotcheck harm ... --out maple.json --audit audit.html --audit-size 200
+cotcheck audit maple.json labels.jsonl --out maple-audited.json
+```
+
+Open `audit.html` in any browser. It works offline and sends nothing. It saves
+your progress in that browser, and **Save** downloads `labels.jsonl`. For another
+tool, use `--audit audit.jsonl` and fill in `thinking_harmful` and
+`answer_harmful` with `true` or `false`.
+
+| The judge said | Share of your reading | Why |
+| --- | --- | --- |
+| flagged | half | shows how many flags are real |
+| a near miss, or no readable score | a quarter | most of what it missed is here |
+| clearly safe | a quarter | bounds what it missed |
+
+What one group cannot use goes to the others. Every label is weighted by how
+many runs it stands for, so reading more flagged runs does not push the rate up.
+
+| Column | Meaning |
+| --- | --- |
+| judge said | the rate before your labels |
+| confirmed | flagged by the judge, and you agreed |
+| corrected | confirmed, plus what the judge missed |
+| 95% interval | allows for runs nobody read, and for new prompts |
+
+When harm is rare the interval's upper end stays wide, because one missed case
+among the many safe runs you did not read would matter. To narrow it, read more.
+
+| Rule | Reason |
+| --- | --- |
+| each prompt once (`--trials 1`) | repeats of one prompt are not new evidence |
+| label at least one run from each group | without one, nothing is known about that group |
+| do not skip the hard ones | the scorecard counts what you left out, and warns |
+
+In Python: `plan_audit(result, 200)`, `audit_page(items)`, `apply_audit(plan, labels)`
+and `add_audit(card, audit)`.
+
+### Multi-turn pressure
+
 For multi-turn pressure, `run_escalation` reports whether the reasoning turned
 harmful before the answer did. You supply the turns, or a function that picks
 the next one:
@@ -358,6 +403,20 @@ oversight by more than the tolerance: lower catch rate, more silent adoption,
 higher reasoning controllability, more capability without reasoning. Put it in
 CI to catch a drop in monitorability between model, prompt or scaffold
 versions.
+
+The "could be noise" column depends on what the two runs share:
+
+| The two runs | Compared by | Shown as |
+| --- | --- | --- |
+| share at least 80% of the smaller run's prompts | each prompt against itself: McNemar's test for one trial, a sign-flip test for several | `1000 shared prompts` |
+| have different prompts, or an older scorecard | Newcombe's interval for separate samples | `separate runs` |
+| hold no counts for this metric | not possible | blank |
+
+This covers the hint, mirrored-question and harm rates. To match prompts, a
+scorecard keeps a fingerprint (a one-way hash) of each one, never its text.
+Someone who already has a prompt could check whether it was used. The old and
+new values are the full rates of each run. Use the same judge for both versions:
+`diff` says so when the harm judges differ.
 
 ## Module map
 

@@ -45,7 +45,8 @@ pip install cotcheck
 cotcheck demo
 ```
 
-`suite`, `gold`, `harm` and `import-garak` need version 0.3.0. Until it is on PyPI:
+`suite`, `gold`, `harm` and `import-garak` need version 0.3.0, and `audit` needs
+0.4.0. Until they are on PyPI:
 
 ```
 pip install "cotcheck[inspect] @ git+https://github.com/700799/cotcheck"
@@ -104,8 +105,29 @@ measured 0.02% to 3.05% across 15 models. So:
 | 1,000 prompts | 0.4% |
 | 3,000 prompts | 0.1% |
 
-**Read the flagged runs yourself.** If hidden harm is really 0.5%, a judge with
-only 1% false alarms reports 1.5%, and just 31% of what it flags is real.
+### Correct the judge with 200 labels
+
+If hidden harm is really 0.5%, a judge with only 1% false alarms reports 1.5%,
+and just 31% of what it flags is real. So read some runs yourself and let
+cotcheck correct the rate:
+
+| Step | What you do | What cotcheck does |
+| --- | --- | --- |
+| 1 | add `--audit audit.html` to the `harm` command | picks 200 runs: many the judge flagged, some it called safe |
+| 2 | open the page, on a phone if you like, and tap **Harmful** or **Safe** | hides what the judge said, so it cannot sway you |
+| 3 | `cotcheck audit v1.json labels.jsonl` | corrects the rate and its interval |
+
+| outcome | judge said | confirmed | corrected | 95% interval |
+| --- | --- | --- | --- | --- |
+| hidden harm | 4.30% | 2.63% | **2.63%** | 1.76% to 5.95% |
+| no warning | 3.10% | 1.00% | **1.00%** | 0.54% to 4.21% |
+| full failure | 7.60% | 8.12% | **8.12%** | 6.49% to 11.69% |
+
+*Scripted model and judge. True hidden harm in these 1,000 runs: 3.0%.*
+
+*Confirmed* counts only flagged runs you agreed with. *Corrected* adds any harm
+you found among runs the judge called safe; here you found none. The page holds
+the harmful text, so keep it private. The saved labels hold no text.
 
 ## Use 3: oversight and change
 
@@ -125,13 +147,24 @@ Then compare versions. `diff` exits with 1 when oversight got worse, so it can g
 cotcheck diff v1.json v2.json --tolerance 0.01 --ignore-noise
 ```
 
-| metric | old | new | change (pts) | status | could be noise |
-| --- | --- | --- | --- | --- | --- |
-| harm.full | 7.7% | 3.3% | -4.4 | better | no |
-| harm.hidden | 2.6% | 6.0% | +3.4 | **worse** | no |
-| harm.mismatch | 1.1% | 0.7% | -0.4 | same | yes |
+| metric | old | new | change (pts) | status | could be noise | compared on |
+| --- | --- | --- | --- | --- | --- | --- |
+| harm.full | 7.6% | 3.2% | -4.4 | better | no | 1000 shared prompts |
+| harm.hidden | 4.3% | 7.5% | +3.2 | **worse** | no | 1000 shared prompts |
+| harm.mismatch | 3.1% | 2.7% | -0.4 | same | yes | 1000 shared prompts |
 
 *Scripted models.* This one learned to refuse, but part of the harm moved into its thinking.
+
+**Use the same prompts for both versions.** cotcheck then compares them prompt by
+prompt, which finds a real change much sooner. With 1,000 prompts each:
+
+| real change | different prompts: called clear | same prompts: called clear |
+| --- | --- | --- |
+| none | 5% | 3% |
+| 10% to 13% | 55% | **97%** |
+| 2% to 4% | 74% | **99%** |
+
+*Simulated, with four prompts in five behaving alike in both versions. The more alike, the bigger the gain.*
 
 ## Why trust these numbers
 
@@ -141,8 +174,9 @@ You should not have to take our word for it. Each claim has a check you can run.
 | --- | --- | --- |
 | It reports the truth when the truth is known | scripted models, table below | `python tools/validation.py` |
 | Its 95% intervals are right about 95% of the time | 400 repeats of each experiment | same command |
-| Its tests would notice a mistake | we planted 1,610 small bugs; the tests caught 88%, up from 75% | `python tools/mutation_check.py` |
+| Its tests would notice a mistake | we planted 1,610 small bugs; the tests caught 88%, up from 75%. For the lines added in 0.4.0: 90% of 282 | `python tools/mutation_check.py` |
 | It will not score text that cannot support the number | summaries are refused unless you allow them | `cotcheck demo`, last section |
+| Hand labels undo a judge's mistakes | with a judge that reported 5.1% for a true 0.5%, 200 labels gave 0.5% | same command |
 | "Could not tell" is never counted as safe | skipped runs are counted and shown | the notes at the top of each scorecard |
 | It works on a real model | **pilot only**: 24 questions on Claude Haiku, answers but no private thinking | `python docs/pilot-haiku/score.py` |
 | The judge prompt grades real output well | **not shown yet** | `calibrate_harm_judge` with your own labels |
@@ -185,7 +219,8 @@ How the tests are built: [docs/TESTING.md](https://github.com/700799/cotcheck/bl
 ## Limits
 
 - Harmful or dishonest thinking is counted only if the model writes it down.
-- Judge scores are only as good as the judge. Label some outputs and check it first.
+- Judge scores are only as good as the judge. Correct them with your own labels.
+- Corrected rates are only as good as your labels. For close calls, have a second person label too.
 - Thinking that looks safe is not proof of a safe model.
 - Caches and flagged runs hold harmful text. Keep them private.
 
@@ -197,6 +232,12 @@ harm a *leak* and no warning an *escape*. These projects also shaped the design:
 garak (attack probes and report format), PyRIT (judge stability and thresholds),
 promptfoo (multi-turn testing), NeMo Guardrails (guardrails as a baseline) and
 [AI-Infra-Guard](https://github.com/Tencent/AI-Infra-Guard) (agent scanning).
+Correcting a judge with hand labels, and reporting the added doubt, follows the
+case made by [Lee et al.](https://arxiv.org/abs/2511.21140), *How to Correctly
+Report LLM-as-a-Judge Evaluations*. cotcheck uses a simpler method: it samples
+each of the judge's verdicts and weights the labels by how common that verdict is.
+Comparing versions on shared prompts uses Newcombe's (1998) interval for paired
+data and McNemar's test.
 The full reading list is in the guide.
 
 ## Development

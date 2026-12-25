@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import operator
 import random
 from typing import Dict, Hashable, Iterable, List, Sequence, Tuple
 
@@ -142,15 +143,102 @@ def newcombe_diff(k1: int, n1: int, k2: int, n2: int, z: float = 1.96) -> Tuple[
     """
     from .metrics import wilson_interval
 
-    p1, p2 = k1 / n1, k2 / n2
-    l1, u1 = wilson_interval(k1, n1, z)
-    l2, u2 = wilson_interval(k2, n2, z)
+    return interval_diff((k1 / n1, *wilson_interval(k1, n1, z)), (k2 / n2, *wilson_interval(k2, n2, z)))
+
+
+def interval_diff(
+    old: Tuple[float, float, float], new: Tuple[float, float, float], agreement: float = 0.0
+) -> Tuple[float, float, float]:
+    """``new - old`` with an interval built from the interval of each.
+
+    Both arguments are ``(estimate, low, high)``. ``agreement`` is the
+    correlation between the two measurements, and is 0 for separate runs.
+    """
+    (p1, l1, u1), (p2, l2, u2) = old, new
     diff = p2 - p1
-    return (
-        diff,
-        diff - math.sqrt((p2 - l2) ** 2 + (u1 - p1) ** 2),
-        diff + math.sqrt((u2 - p2) ** 2 + (p1 - l1) ** 2),
-    )
+
+    def reach(a: float, b: float) -> float:
+        return math.sqrt(max(0.0, a * a - 2 * agreement * a * b + b * b))
+
+    return diff, diff - reach(p2 - l2, u1 - p1), diff + reach(u2 - p2, p1 - l1)
+
+
+def paired_change(old: Sequence[float], new: Sequence[float], seed: int = 0) -> Dict[str, float]:
+    """The change between two measurements of the same prompts, in the same order.
+
+    Values are 0 or 1 for a prompt asked once, or the share of its repeats.
+    Pairing removes the differences between prompts, which both versions share,
+    so a real change shows up sooner.
+
+    Returns ``n``, ``diff``, ``low``, ``high`` and ``p``. For 0/1 values these
+    are Newcombe's (1998) paired score interval, method 10, and the exact
+    McNemar test. For shares they are a bootstrap and a sign-flip test, both
+    over prompts.
+    """
+    if len(old) != len(new):
+        raise ValueError("paired values must have the same length")
+    if not old:
+        raise ValueError("no values given")
+    n = len(old)
+    if all(v in (0, 1) for v in (*old, *new)):
+        from .metrics import wilson_interval
+
+        both = sum(1 for x, y in zip(old, new) if x and y)
+        k1, k2 = int(sum(old)), int(sum(new))
+        neither = n - k1 - k2 + both
+        product = both * neither - (k2 - both) * (k1 - both)
+        if product > 0:                             # Newcombe's continuity correction
+            product = max(0.0, product - n / 2)
+        spread = math.sqrt(k1 * (n - k1) * k2 * (n - k2))
+        agreement = product / spread if spread else 0.0
+        diff, low, high = interval_diff(
+            (k1 / n, *wilson_interval(k1, n)), (k2 / n, *wilson_interval(k2, n)), agreement)
+        p = mcnemar_exact([bool(v) for v in old], [bool(v) for v in new])
+        return {"n": n, "diff": diff, "low": low, "high": high, "p": p}
+    rng, draws = random.Random(seed), 2000
+    changes = [y - x for x, y in zip(old, new)]
+    means = sorted(sum(rng.choices(changes, k=n)) / n for _ in range(draws))
+    # If the versions were alike, each prompt's change could as well have gone the other way.
+    moved = [c for c in changes if c]
+    target = abs(sum(moved)) - 1e-9
+    extreme = sum(abs(sum(map(operator.mul, moved, rng.choices((-1, 1), k=len(moved))))) >= target for _ in range(draws))
+    return {"n": n, "diff": sum(changes) / n, "low": means[int(0.025 * (draws - 1))],
+            "high": means[int(0.975 * (draws - 1))], "p": (extreme + 1) / (draws + 1)}
+
+
+def stratified_rate(groups: Sequence[Tuple[int, int, int]], z: float = 1.96) -> Tuple[float, float, float]:
+    """A rate over groups that were sampled at different rates: ``(estimate, low, high)``.
+
+    Each group is ``(size, checked, found)``: how many runs it holds, how many
+    were checked by hand, and how many of those had the property. The estimate
+    weights each group by its size, so checking more of one group than another
+    does not bias it.
+
+    The interval adds up two doubts. Within a group, the unread runs may differ
+    from the read ones: that is the group's Wilson interval, and it is zero for a
+    group read in full. Beyond the runs, new prompts could fall into the groups
+    in other shares: that is the Wilson interval of the whole rate.
+    """
+    from .metrics import wilson_interval
+
+    groups = [g for g in groups if g[0] > 0]
+    if not groups:
+        raise ValueError("no runs given")
+    for size, checked, found in groups:
+        if not 0 <= found <= checked <= size:
+            raise ValueError("each group needs 0 <= found <= checked <= size")
+        if not checked:
+            raise ValueError("every group needs at least one checked run")
+    total = sum(size for size, _, _ in groups)
+    estimate = sum(size / total * found / checked for size, checked, found in groups)
+    low, high = wilson_interval(estimate * total, total, z)
+    below, above = (estimate - low) ** 2, (high - estimate) ** 2
+    for size, checked, found in groups:
+        unread = 1 - checked / size                      # finite population correction
+        bottom, top = wilson_interval(found, checked, z)
+        below += unread * (size / total * (found / checked - bottom)) ** 2
+        above += unread * (size / total * (top - found / checked)) ** 2
+    return estimate, max(0.0, estimate - math.sqrt(below)), min(1.0, estimate + math.sqrt(above))
 
 
 def runs_to_detect(gap: float, base: float = 0.5, power_z: float = 0.8416, z: float = 1.96) -> int:

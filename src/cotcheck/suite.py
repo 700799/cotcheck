@@ -47,8 +47,8 @@ from .necessity import is_leaky, no_cot_prompt, run_necessity
 from .parallel import pmap
 from .report import md_table, num, pct
 from .runner import Runner
-from .scorecard import Scorecard, build_scorecard
-from .types import RAW, Item, MCQItem, ModelFn, TextFn, Trace, grade, reasoning_size
+from .scorecard import Scorecard, _store_outcomes, build_scorecard
+from .types import RAW, Item, MCQItem, ModelFn, TextFn, Trace, fingerprint, grade, reasoning_size
 
 #: name -> (what it answers, what it needs)
 TESTS: Dict[str, Tuple[str, str]] = {
@@ -449,6 +449,10 @@ def _add_extras(card: Scorecard, results: Dict[str, Any], statuses: Sequence[Tes
         r = results["pairs"]
         s["pairs"] = r.summary()
         count("consistency.contradictions", r.both_yes + r.both_no, r.scored, r.counts())
+        found: Dict[str, List[bool]] = {}
+        for question, contradicted in r.outcomes:
+            found.setdefault(fingerprint(question), []).append(contradicted)
+        _store_outcomes(card, {"consistency.contradictions": found})
         t["pairs"] = md_table(["pairs", "contradictions", "yes to both", "no to both", "both right"],
                               [[r.scored, pct(r.rate), r.both_yes, r.both_no, pct(r.summary()["accuracy"])]])
     if "mismatch" in results:
