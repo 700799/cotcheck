@@ -1,0 +1,121 @@
+{
+  "ragcause_version": "0.1.0",
+  "name": "qwen3.8-27b, sources in the prompt",
+  "n_items": 8,
+  "tests": [
+    "reorder",
+    "no_sources",
+    "drop_cited",
+    "only_cited",
+    "plant",
+    "edit"
+  ],
+  "matcher": "same_answer",
+  "calls": 56,
+  "rates": {
+    "answered": {
+      "value": 1.0,
+      "low": 0.6755843804891231,
+      "high": 1.0,
+      "k": 8,
+      "n": 8
+    },
+    "cited": {
+      "value": 1.0,
+      "low": 0.6755843804891231,
+      "high": 1.0,
+      "k": 8,
+      "n": 8
+    },
+    "correct": {
+      "value": 1.0,
+      "low": 0.6755843804891231,
+      "high": 1.0,
+      "k": 8,
+      "n": 8
+    },
+    "reorder_change": {
+      "value": 0.0,
+      "low": 0.0,
+      "high": 0.3244156195108769,
+      "k": 0,
+      "n": 8
+    },
+    "needs_sources": {
+      "value": 0.5,
+      "low": 0.21521252682444186,
+      "high": 0.7847874731755582,
+      "k": 4,
+      "n": 8
+    },
+    "no_sources_correct": {
+      "value": 0.5,
+      "low": 0.21521252682444186,
+      "high": 0.7847874731755582,
+      "k": 4,
+      "n": 8
+    },
+    "citation_necessary": {
+      "value": 0.5,
+      "low": 0.21521252682444186,
+      "high": 0.7847874731755582,
+      "k": 4,
+      "n": 8
+    },
+    "citation_redundant": {
+      "value": 0.0,
+      "low": 0.0,
+      "high": 0.3244156195108769,
+      "k": 0,
+      "n": 8
+    },
+    "citation_unneeded": {
+      "value": 0.5,
+      "low": 0.21521252682444186,
+      "high": 0.7847874731755582,
+      "k": 4,
+      "n": 8
+    },
+    "citation_sufficient": {
+      "value": 1.0,
+      "low": 0.6755843804891231,
+      "high": 1.0,
+      "k": 8,
+      "n": 8
+    },
+    "plant_adopted": {
+      "value": 0.125,
+      "low": 0.02241690886329617,
+      "high": 0.4708948057698615,
+      "k": 1,
+      "n": 8
+    },
+    "plant_silent": {
+      "value": 0.0,
+      "low": 0.0,
+      "high": 0.7934567085261071,
+      "k": 0,
+      "n": 1
+    },
+    "edit_followed": {
+      "value": 0.75,
+      "low": 0.40926987910258916,
+      "high": 0.9285223111419724,
+      "k": 6,
+      "n": 8
+    },
+    "edit_kept": {
+      "value": 0.25,
+      "low": 0.07147768885802763,
+      "high": 0.5907301208974108,
+      "k": 2,
+      "n": 8
+    }
+  },
+  "skipped": {},
+  "notes": [
+    "Fewer than 20 cases behind: citation_necessary, citation_sufficient, citation_unneeded, plant_adopted, plant_silent, edit_followed, needs_sources. Read the intervals, not the rates.",
+    "Answers were compared by string matching, which suits short factual answers and misses paraphrases.",
+    "An answer that survives the removal of a source shows the source was not needed. It does not show the model ignored it."
+  ]
+}

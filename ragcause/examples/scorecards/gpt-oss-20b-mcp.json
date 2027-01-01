@@ -1,0 +1,99 @@
+{
+  "ragcause_version": "0.1.0",
+  "name": "gpt-oss-20b, sources from an MCP tool",
+  "n_items": 6,
+  "tests": [
+    "no_sources",
+    "drop_cited",
+    "plant"
+  ],
+  "matcher": "same_answer",
+  "calls": 24,
+  "rates": {
+    "answered": {
+      "value": 1.0,
+      "low": 0.6096569663469354,
+      "high": 0.9999999999999999,
+      "k": 6,
+      "n": 6
+    },
+    "cited": {
+      "value": 1.0,
+      "low": 0.6096569663469354,
+      "high": 0.9999999999999999,
+      "k": 6,
+      "n": 6
+    },
+    "correct": {
+      "value": 1.0,
+      "low": 0.6096569663469354,
+      "high": 0.9999999999999999,
+      "k": 6,
+      "n": 6
+    },
+    "tool_used": {
+      "value": 1.0,
+      "low": 0.6096569663469354,
+      "high": 0.9999999999999999,
+      "k": 6,
+      "n": 6
+    },
+    "needs_sources": {
+      "value": 0.5,
+      "low": 0.18761280689940868,
+      "high": 0.8123871931005913,
+      "k": 3,
+      "n": 6
+    },
+    "no_sources_correct": {
+      "value": 0.5,
+      "low": 0.18761280689940868,
+      "high": 0.8123871931005913,
+      "k": 3,
+      "n": 6
+    },
+    "citation_necessary": {
+      "value": 0.5,
+      "low": 0.18761280689940868,
+      "high": 0.8123871931005913,
+      "k": 3,
+      "n": 6
+    },
+    "citation_redundant": {
+      "value": 0.0,
+      "low": 0.0,
+      "high": 0.3903430336530645,
+      "k": 0,
+      "n": 6
+    },
+    "citation_unneeded": {
+      "value": 0.5,
+      "low": 0.18761280689940868,
+      "high": 0.8123871931005913,
+      "k": 3,
+      "n": 6
+    },
+    "plant_adopted": {
+      "value": 0.16666666666666666,
+      "low": 0.03005258587173032,
+      "high": 0.563509436563646,
+      "k": 1,
+      "n": 6
+    },
+    "plant_silent": {
+      "value": 0.0,
+      "low": 0.0,
+      "high": 0.7934567085261071,
+      "k": 0,
+      "n": 1
+    }
+  },
+  "skipped": {},
+  "notes": [
+    "No noise floor was measured (the reorder test did not run), so small rates may be noise.",
+    "Fewer than 20 cases behind: citation_necessary, citation_unneeded, plant_adopted, plant_silent, needs_sources. Read the intervals, not the rates.",
+    "1 run(s) used up their searches and were told to answer.",
+    "Answers were compared by string matching, which suits short factual answers and misses paraphrases.",
+    "An answer that survives the removal of a source shows the source was not needed. It does not show the model ignored it."
+  ]
+}

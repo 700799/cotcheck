@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ragcause"
+dynamic = ["version"]
+description = "Test whether retrieved sources cause a model's answer, and whether its citations are honest, by removing, editing and planting documents."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Wasa" }]
+keywords = [
+    "rag",
+    "retrieval-augmented-generation",
+    "citations",
+    "attribution",
+    "faithfulness",
+    "evals",
+    "llm",
+    "mcp",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+# Serve sources through an MCP tool instead of the prompt.
+mcp = ["mcp>=1.22"]
+dev = ["pytest>=7", "ruff>=0.5", "mcp>=1.22"]
+
+[project.urls]
+Homepage = "https://github.com/700799/ragcause"
+Repository = "https://github.com/700799/ragcause"
+Issues = "https://github.com/700799/ragcause/issues"
+Changelog = "https://github.com/700799/ragcause/blob/main/CHANGELOG.md"
+
+[project.scripts]
+ragcause = "ragcause.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ragcause = ["py.typed"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ragcause.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E501", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/ragcause/__init__.py" = ["F401", "E402"]
+"tests/*" = ["B008"]
